@@ -1,6 +1,7 @@
 """Contratos de salida del motor."""
 from __future__ import annotations
 
+from datetime import datetime
 from enum import Enum
 from typing import Optional
 
@@ -18,11 +19,17 @@ class CodigoRechazo(str, Enum):
     RESTRICCION_FISICA_ZONA = "RESTRICCION_FISICA_ZONA"
     SIN_VEHICULO_CON_RAMPA = "SIN_VEHICULO_CON_RAMPA"
     SIN_COMPARTIMENTO_TERMICO = "SIN_COMPARTIMENTO_TERMICO"
+    EXCEDE_ALTURA_INTERNA = "EXCEDE_ALTURA_INTERNA"
     EXCEDE_CAPACIDAD_VEHICULO = "EXCEDE_CAPACIDAD_VEHICULO"
     TIEMPO_TRANSITO_EXCEDIDO = "TIEMPO_TRANSITO_EXCEDIDO"
     VENTANA_INALCANZABLE = "VENTANA_INALCANZABLE"
     # --- Decisión del solver (penalización blanda AddDisjunction) ---
+    # Con diagnóstico detallado, el código indica la restricción que, relajada SOLA, permite rutear el pedido.
     FLOTA_SATURADA = "FLOTA_SATURADA"
+    BLOQUEO_VENTANA_HORARIA = "BLOQUEO_VENTANA_HORARIA"
+    BLOQUEO_TIEMPO_TRANSITO = "BLOQUEO_TIEMPO_TRANSITO"
+    BLOQUEO_INCOMPATIBILIDAD = "BLOQUEO_INCOMPATIBILIDAD"
+    BLOQUEO_JORNADA = "BLOQUEO_JORNADA"
     CONFLICTO_COMBINATORIO = "CONFLICTO_COMBINATORIO"
     SOLVER_SIN_SOLUCION = "SOLVER_SIN_SOLUCION"
 
@@ -38,6 +45,12 @@ class PedidoRechazado(BaseModel):
     codigo: CodigoRechazo
     etapa: EtapaRechazo
     detalle: str
+    restricciones_limitantes: list[str] = Field(
+        default_factory=list, description="Restricciones que, relajadas de a una, permiten rutear el pedido"
+    )
+    sugerencias: list[str] = Field(
+        default_factory=list, description="Una sugerencia cuantificada por cada restricción limitante (mismo orden)"
+    )
 
 
 class Parada(BaseModel):
@@ -70,8 +83,18 @@ class UsoCapacidad(BaseModel):
     por_rango_termico: dict[str, dict[str, float]] = Field(default_factory=dict)
 
 
+class PausaProgramada(BaseModel):
+    nombre: str
+    inicio: str
+    fin: str
+    lugar: str = Field(description="EN_RUTA (viaje N) | DEPOSITO_ENTRE_VIAJES | FUERA_DE_JORNADA")
+
+
 class Ruta(BaseModel):
+    """Un viaje: salida del depósito -> paradas -> regreso. Un vehículo multi-viaje genera varias Rutas."""
+
     vehiculo_id: str
+    viaje: int = 1
     chofer_id: Optional[str]
     deposito_salida: str
     salida: str
@@ -84,12 +107,28 @@ class Ruta(BaseModel):
     paradas: list[Parada]
 
 
+class Jornada(BaseModel):
+    """Vista por vehículo físico: todos sus viajes y las pausas del chofer."""
+
+    vehiculo_id: str
+    chofer_id: Optional[str]
+    inicio: str
+    fin: str
+    duracion_min: float
+    viajes: int
+    pedidos: int
+    distancia_km: float
+    costo: float
+    pausas: list[PausaProgramada]
+
+
 class Resumen(BaseModel):
     pedidos_recibidos: int
     pedidos_ruteados: int
     pedidos_rechazados: int
     vehiculos_disponibles: int
     vehiculos_utilizados: int
+    viajes: int = 0
     distancia_total_km: float
     costo_total: float
     tiempo_computo_seg: float
@@ -98,7 +137,9 @@ class Resumen(BaseModel):
 class ResultadoOptimizacion(BaseModel):
     empresa_id: str
     estado_solver: str
+    estrategia_inicial_usada: Optional[str] = Field(None, description="Difiere de la configurada si hubo respaldo")
     resumen: Resumen
+    jornadas: list[Jornada] = Field(default_factory=list)
     rutas: list[Ruta]
     rechazados: list[PedidoRechazado]
 
@@ -117,3 +158,27 @@ class ResultadoPreprocesamiento(BaseModel):
     empresa_id: str
     aceptados: list[NodoDiagnostico]
     rechazados: list[PedidoRechazado]
+
+
+# ---------------------------------------------------------------------------- trabajos asíncronos
+class EstadoTrabajo(str, Enum):
+    PENDIENTE = "PENDIENTE"
+    EN_PROCESO = "EN_PROCESO"
+    COMPLETADO = "COMPLETADO"
+    ERROR = "ERROR"
+    CANCELADO = "CANCELADO"
+
+
+class Trabajo(BaseModel):
+    trabajo_id: str
+    empresa_id: str
+    estado: EstadoTrabajo
+    creado: datetime
+    iniciado: Optional[datetime] = None
+    finalizado: Optional[datetime] = None
+    tiempo_limite_seg: float
+    url_estado: str
+    webhook_url: Optional[str] = None
+    webhook_entregado: Optional[bool] = None
+    error: Optional[str] = None
+    resultado: Optional[ResultadoOptimizacion] = None

@@ -35,8 +35,13 @@ def test_casos_esperados(stress_dict):
     assert ruta_de["P-007"]["vehiculo_id"] == "SEMI_01"
     # Abasto: sólo el utilitario (PBT, altura, largo y PERMISO_ABASTO).
     assert ruta_de["P-008"]["vehiculo_id"] == "UTILITARIO_01"
+    # Multi-viaje: P-008 + P-018 no entran juntos en el utilitario (1200 kg) -> segundo viaje con recarga.
+    util = sorted((r for r in res["rutas"] if r["vehiculo_id"] == "UTILITARIO_01"), key=lambda r: r["viaje"])
+    assert [r["viaje"] for r in util] == [1, 2]
+    assert {ruta_de["P-008"]["viaje"], ruta_de["P-018"]["viaje"]} == {1, 2}
     # Todo lo factible se rutea.
     assert set(rech) == {"P-009", "P-014", "P-017"}
+    assert res["resumen"]["pedidos_ruteados"] == 15
 
 
 def test_invariantes_reglas_duras(stress_dict):
@@ -49,7 +54,8 @@ def test_invariantes_reglas_duras(stress_dict):
     factor = sol.configuracion.factor_seguridad_piso
     eps = 1e-6
 
-    assert len(res["rutas"]) + 0 <= len(flota)
+    assert len(res["rutas"]) <= sum(v.max_viajes for v in flota.values())
+    assert len(res["jornadas"]) <= len(flota)
     for ruta in res["rutas"]:
         v = flota[ruta["vehiculo_id"]]
         u = ruta["uso_capacidad"]
@@ -73,6 +79,7 @@ def test_invariantes_reglas_duras(stress_dict):
         # Turno.
         assert hhmm_a_seg(ruta["salida"]) >= v.turno.inicio_seg
         assert hhmm_a_seg(ruta["regreso"]) <= v.turno.fin_seg
+        assert ruta["viaje"] <= v.max_viajes
 
         for parada in ruta["paradas"]:
             p = pedidos[parada["pedido_id"]]
@@ -96,6 +103,31 @@ def test_invariantes_reglas_duras(stress_dict):
             assert p.rango_termico in v.rangos_termicos
             if p.tiempo_max_en_transito_min:
                 assert parada["tiempo_en_transito_min"] <= p.tiempo_max_en_transito_min
+
+
+def test_invariantes_jornada_multiviaje_y_pausas(stress_dict):
+    res = _optimizar(stress_dict)
+    sol = SolicitudOptimizacion.model_validate(stress_dict)
+    flota = {v.id: v for v in sol.flota}
+    for j in res["jornadas"]:
+        v = flota[j["vehiculo_id"]]
+        viajes = sorted((r for r in res["rutas"] if r["vehiculo_id"] == v.id), key=lambda r: r["viaje"])
+        assert [r["viaje"] for r in viajes] == list(range(1, len(viajes) + 1)) == list(range(1, j["viajes"] + 1))
+        # Viajes encadenados con recarga en depósito.
+        for a, b in zip(viajes, viajes[1:]):
+            assert hhmm_a_seg(b["salida"]) - hhmm_a_seg(a["regreso"]) >= v.tiempo_recarga_min * 60
+        if v.duracion_max_jornada_min:
+            assert j["duracion_min"] <= v.duracion_max_jornada_min
+        # Pausas: una por cada pausa obligatoria, dentro de su ventana y sin superponerse con ninguna descarga.
+        esperadas = v.chofer.pausas if v.chofer else []
+        assert len(j["pausas"]) == len(esperadas)
+        for pausa, regla in zip(j["pausas"], esperadas):
+            ini, fin = hhmm_a_seg(pausa["inicio"]), hhmm_a_seg(pausa["fin"])
+            assert fin - ini == regla.duracion_min * 60
+            assert regla.ventana.inicio_seg <= ini and fin <= regla.ventana.fin_seg
+            for r in viajes:
+                for p in r["paradas"]:
+                    assert fin <= hhmm_a_seg(p["inicio_servicio"]) or hhmm_a_seg(p["fin_servicio"]) <= ini
 
 
 def test_preprocesar_dry_run(stress_dict):

@@ -21,7 +21,15 @@ from app.cdm import (
     seg_a_hhmm,
 )
 
-from .consumos import CapacidadEfectiva, Consumo, ContenedorDesconocido, calcular_consumo, capacidad_efectiva
+from .consumos import (
+    ESCALA_PISO,
+    CapacidadEfectiva,
+    Consumo,
+    ContenedorDesconocido,
+    a_int,
+    calcular_consumo,
+    capacidad_efectiva,
+)
 
 
 @dataclass
@@ -32,6 +40,11 @@ class NodoPedido:
     ventana_fin: int  # última llegada admisible (seg)
     idx_matriz: int
     vehiculos_permitidos: list[int] = field(default_factory=list)
+    # Huella de piso escalada por vehículo (depende del alto interno de su compartimento). 0 si no es elegible.
+    piso_int: list[int] = field(default_factory=list)
+
+    def piso_m2(self, v: int) -> float:
+        return self.piso_int[v] / ESCALA_PISO
 
 
 @dataclass
@@ -86,6 +99,16 @@ class _Ctx:
     tags_requeridos: set[str]
     ventana: tuple[int, int]
     idx: int
+    flota: list[Vehiculo]
+    _piso: dict[int, Optional[int]] = field(default_factory=dict)
+
+    def piso_int(self, v: int) -> Optional[int]:
+        """Huella de piso escalada en el compartimento del vehículo v (None = no entra por altura)."""
+        if v not in self._piso:
+            comp = self.flota[v].compartimento(self.pedido.rango_termico)
+            m2 = self.consumo.piso_m2(comp.alto_interno_m if comp else None)
+            self._piso[v] = None if m2 is None else a_int(m2, ESCALA_PISO)
+        return self._piso[v]
 
 
 @dataclass
@@ -154,11 +177,16 @@ def _construir_filtros(sol: SolicitudOptimizacion, caps: list[CapacidadEfectiva]
             lambda c: f"Ningún vehículo elegible posee compartimento '{c.pedido.rango_termico}'",
         ),
         _Filtro(
+            CodigoRechazo.EXCEDE_ALTURA_INTERNA,
+            lambda c, v: c.piso_int(v) is not None,
+            lambda c: "Algún contenedor del pedido es más alto que el alto interno de todos los compartimentos elegibles",
+        ),
+        _Filtro(
             CodigoRechazo.EXCEDE_CAPACIDAD_VEHICULO,
-            lambda c, v: not caps[v].admite(c.consumo, c.pedido.rango_termico),
+            lambda c, v: not caps[v].excesos(c.consumo, c.pedido.rango_termico, c.piso_int(v)),
             lambda c: (f"El pedido no entra en ningún vehículo elegible "
                        f"(peso {c.consumo.peso_kg:.1f} kg, vol {c.consumo.volumen_m3:.2f} m3, "
-                       f"piso {c.consumo.piso_m2:.2f} m2)"),
+                       f"piso {c.consumo.piso_nominal_m2:.2f} m2)"),
         ),
         _Filtro(
             CodigoRechazo.TIEMPO_TRANSITO_EXCEDIDO,
@@ -203,7 +231,7 @@ def preprocesar(sol: SolicitudOptimizacion, proveedor: Optional[ProveedorMatriz]
                                            EtapaRechazo.VALIDACION))
                 continue
         try:
-            consumo = calcular_consumo(p, catalogo, cfg.tiempo_fijo_arribo_seg)
+            consumo = calcular_consumo(p, catalogo, cfg.tiempo_fijo_arribo_seg, cfg.modo_huella_piso)
         except ContenedorDesconocido as e:
             rechazados.append(_rechazo(p.id, CodigoRechazo.CONTENEDOR_DESCONOCIDO,
                                        f"Tipo de contenedor '{e.tipo_id}' no existe en el catálogo",
@@ -226,7 +254,7 @@ def preprocesar(sol: SolicitudOptimizacion, proveedor: Optional[ProveedorMatriz]
         filtros = _construir_filtros(sol, caps, matrices, idx_dep)
         for k, (p, zona, consumo, ventana) in enumerate(candidatos):
             tags = set(p.tags_requeridos) | (zona.tags_requeridos if zona else set())
-            ctx = _Ctx(p, zona, consumo, tags, ventana, len(sol.depositos) + k)
+            ctx = _Ctx(p, zona, consumo, tags, ventana, len(sol.depositos) + k, sol.flota)
             permitidos = list(range(len(sol.flota)))
             rechazo = None
             for f in filtros:
@@ -237,6 +265,7 @@ def preprocesar(sol: SolicitudOptimizacion, proveedor: Optional[ProveedorMatriz]
             if rechazo:
                 rechazados.append(rechazo)
             else:
-                nodos.append(NodoPedido(p, consumo, ventana[0], ventana[1], ctx.idx, permitidos))
+                piso = [ctx.piso_int(v) if v in permitidos else 0 for v in range(len(sol.flota))]
+                nodos.append(NodoPedido(p, consumo, ventana[0], ventana[1], ctx.idx, permitidos, piso))
 
     return ProblemaPreprocesado(sol, nodos, rechazados, matrices, idx_dep, caps, horizonte)

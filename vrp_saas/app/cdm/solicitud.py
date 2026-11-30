@@ -31,9 +31,15 @@ class Metaheuristica(str, Enum):
     AUTOMATIC = "AUTOMATIC"
 
 
+class ModoHuellaPiso(str, Enum):
+    POSICIONES_ENTERAS = "POSICIONES_ENTERAS"  # ceil(cantidad / niveles) * superficie_base, por tipo de contenedor
+    FRACCIONAL = "FRACCIONAL"                  # (superficie_base * cantidad) / niveles
+
+
 class ConfiguracionMotor(ModeloCDM):
     tiempo_limite_seg: float = Field(10, gt=0, le=600)
     factor_seguridad_piso: float = Field(0.85, gt=0, le=1)
+    modo_huella_piso: ModoHuellaPiso = ModoHuellaPiso.POSICIONES_ENTERAS
     tiempo_fijo_arribo_seg: int = Field(300, ge=0)
     # Cartografía Fase 1 (Haversine). En Fase 2 lo reemplaza OSRM.
     velocidad_promedio_kmh: float = Field(25, gt=0)
@@ -42,6 +48,10 @@ class ConfiguracionMotor(ModeloCDM):
     penalizacion_no_asignado: float = Field(5_000_000, gt=0)
     estrategia_inicial: EstrategiaInicial = EstrategiaInicial.PARALLEL_CHEAPEST_INSERTION
     metaheuristica: Metaheuristica = Metaheuristica.GUIDED_LOCAL_SEARCH
+    # Diagnóstico de descartes: re-resuelve relajando una restricción por vez para identificar la limitante.
+    diagnostico_detallado: bool = True
+    max_pedidos_diagnosticados: int = Field(10, ge=0, le=100)
+    tiempo_por_prueba_diagnostico_seg: float = Field(1.0, gt=0, le=30)
 
 
 class SolicitudOptimizacion(ModeloCDM):

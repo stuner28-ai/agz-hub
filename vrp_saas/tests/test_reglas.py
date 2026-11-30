@@ -2,7 +2,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.cdm import CodigoRechazo, SolicitudOptimizacion, TipoContenedor
+from app.cdm import CodigoRechazo, ModoHuellaPiso, SolicitudOptimizacion, TipoContenedor
 from app.preprocesamiento import calcular_consumo, preprocesar
 from app.solver import MotorRuteo
 
@@ -22,16 +22,50 @@ def vehiculo_de(res, pedido_id: str):
 
 
 # ------------------------------------------------------------------ consumos universales
-def test_huella_de_piso_aplica_apilabilidad():
+def _consumo_7_cajas_2_pallets(modo: ModoHuellaPiso):
+    # 7 cajas en dos líneas del mismo tipo: las posiciones se cuentan por tipo, no por línea.
     sol = SolicitudOptimizacion.model_validate(solicitud_minima(pedidos=[pedido(
-        "P1", lineas=[{"tipo_contenedor_id": "CAJA", "cantidad": 10, "peso_neto_kg": 50},
+        "P1", lineas=[{"tipo_contenedor_id": "CAJA", "cantidad": 4, "peso_neto_kg": 30},
+                      {"tipo_contenedor_id": "CAJA", "cantidad": 3, "peso_neto_kg": 20},
                       {"tipo_contenedor_id": "PALLET", "cantidad": 2, "peso_neto_kg": 400}])]))
     cat = {c.id: c for c in sol.catalogo_contenedores}
-    c = calcular_consumo(sol.pedidos[0], cat, 300)
-    assert c.peso_kg == pytest.approx(50 + 10 * 0.5 + 400 + 2 * 25)
-    assert c.volumen_m3 == pytest.approx(10 * 0.036 + 2 * 1.8)
-    assert c.piso_m2 == pytest.approx((0.12 * 10) / 5 + 1.2 * 2)
+    return calcular_consumo(sol.pedidos[0], cat, 300, modo)
+
+
+def test_consumos_universales():
+    c = _consumo_7_cajas_2_pallets(ModoHuellaPiso.POSICIONES_ENTERAS)
+    assert c.peso_kg == pytest.approx(50 + 7 * 0.5 + 400 + 2 * 25)
+    assert c.volumen_m3 == pytest.approx(7 * 0.036 + 2 * 1.8)
     assert c.tiempo_servicio_seg == 300 + 2 * 60
+
+
+def test_huella_de_piso_posiciones_enteras_vs_fraccional():
+    # Cajas apilables x5: 7 cajas = ceil(7/5) = 2 posiciones de 0,12 m2.
+    assert _consumo_7_cajas_2_pallets(ModoHuellaPiso.POSICIONES_ENTERAS).piso_nominal_m2 == pytest.approx(
+        2 * 0.12 + 2 * 1.2)
+    assert _consumo_7_cajas_2_pallets(ModoHuellaPiso.FRACCIONAL).piso_nominal_m2 == pytest.approx(
+        7 * 0.12 / 5 + 2 * 1.2)
+
+
+def test_alto_interno_limita_niveles_de_apilado():
+    c = _consumo_7_cajas_2_pallets(ModoHuellaPiso.POSICIONES_ENTERAS)
+    # Caja de 30 cm y pallet de 150 cm. Con 0,95 m de alto entran 3 cajas de alto, pero el pallet no.
+    assert c.piso_m2(0.95) is None
+    # Con 1,60 m: 5 niveles de cajas (tope del factor) y el pallet de pie.
+    assert c.piso_m2(1.60) == pytest.approx(2 * 0.12 + 2 * 1.2)
+
+
+def test_alto_interno_en_el_ruteo():
+    # Furgón bajo (1,0 m): las cajas sólo apilan 3 -> 10 cajas ocupan 4 posiciones en vez de 2.
+    furgon = vehiculo("FURGON", compartimentos=[
+        {"id": "C", "rango_termico": "AMBIENTE", "volumen_m3": 6, "superficie_piso_util_m2": 4, "alto_interno_m": 1.0}])
+    d = solicitud_minima(flota=[furgon], pedidos=[
+        pedido("CAJAS", lineas=[{"tipo_contenedor_id": "CAJA", "cantidad": 10}]),
+        pedido("PALLET", lat=-34.61),
+    ])
+    res = resolver(d)
+    assert codigos(res) == {"PALLET": CodigoRechazo.EXCEDE_ALTURA_INTERNA}
+    assert res.rutas[0].paradas[0].piso_m2 == pytest.approx(4 * 0.12)
 
 
 def test_contenedor_no_apilable_ignora_factor():
@@ -118,7 +152,10 @@ def _escenario_incompat(estanco: bool, permite: bool) -> dict:
 def test_incompatibles_no_comparten_vehiculo():
     res = resolver(_escenario_incompat(estanco=False, permite=True))
     assert vehiculo_de(res, "Q") == "UNICO"            # mayor prioridad
-    assert codigos(res)["A"] == CodigoRechazo.CONFLICTO_COMBINATORIO
+    rech = res.rechazados[0]
+    assert rech.codigo == CodigoRechazo.BLOQUEO_INCOMPATIBILIDAD
+    assert rech.restricciones_limitantes == ["INCOMPATIBILIDAD"]
+    assert "QUIMICO" in rech.sugerencias[0]
 
 
 def test_separacion_estanca_habilita_si_la_regla_lo_permite():
@@ -127,7 +164,7 @@ def test_separacion_estanca_habilita_si_la_regla_lo_permite():
 
 def test_separacion_estanca_no_alcanza_si_la_regla_lo_prohibe():
     res = resolver(_escenario_incompat(estanco=True, permite=False))
-    assert codigos(res) == {"A": CodigoRechazo.CONFLICTO_COMBINATORIO}
+    assert codigos(res) == {"A": CodigoRechazo.BLOQUEO_INCOMPATIBILIDAD}
 
 
 def test_incompatibles_se_separan_en_dos_vehiculos():
@@ -173,7 +210,11 @@ def test_tiempo_max_en_transito_es_restriccion_dura():
                tiempo_max_en_transito_min=30),
     ])
     res = resolver(d)
-    assert codigos(res) == {"FARMA": CodigoRechazo.CONFLICTO_COMBINATORIO}
+    rech = res.rechazados[0]
+    assert rech.pedido_id == "FARMA"
+    # Relajada sola, cualquiera de las dos permite rutearlo: ambas se informan con su sugerencia.
+    assert set(rech.restricciones_limitantes) == {"VENTANA_HORARIA", "TIEMPO_MAX_TRANSITO"}
+    assert len(rech.sugerencias) == 2
     # Con un segundo vehículo ambos se sirven y el tránsito del farma respeta el límite.
     d["flota"].append(vehiculo("V2"))
     res = resolver(d)

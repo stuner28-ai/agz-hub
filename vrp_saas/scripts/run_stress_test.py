@@ -3,6 +3,7 @@
 Uso:
     python scripts/run_stress_test.py                       # motor en proceso
     python scripts/run_stress_test.py --url http://localhost:8000   # contra la API levantada con uvicorn
+    python scripts/run_stress_test.py --url http://localhost:8000 --asincrono   # vía /api/v1/trabajos (202 + polling)
     python scripts/run_stress_test.py --json salida.json    # además guarda la respuesta completa
 """
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -17,6 +19,28 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
 DATOS = RAIZ / "tests" / "datos" / "stress_test.json"
+
+
+def _http(metodo: str, url: str, cuerpo: dict | None = None, headers: dict | None = None) -> dict:
+    req = urllib.request.Request(url, method=metodo, data=json.dumps(cuerpo).encode() if cuerpo else None,
+                                 headers={"Content-Type": "application/json", **(headers or {})})
+    with urllib.request.urlopen(req, timeout=600) as r:
+        return json.loads(r.read())
+
+
+def ejecutar_asincrono(url: str, datos: dict) -> dict:
+    h = {"X-Empresa-Id": datos["empresa_id"]}
+    t = _http("POST", f"{url.rstrip('/')}/api/v1/trabajos", {"solicitud": datos}, h)
+    print(f"Trabajo {t['trabajo_id']} encolado ({t['estado']}); consultando {t['url_estado']}")
+    while True:
+        t = _http("GET", t["url_estado"], headers=h)
+        if t["estado"] in ("COMPLETADO", "ERROR", "CANCELADO"):
+            break
+        print(f"   ... {t['estado']}")
+        time.sleep(1)
+    if t["estado"] != "COMPLETADO":
+        raise SystemExit(f"Trabajo {t['estado']}: {t.get('error')}")
+    return t["resultado"]
 
 
 def ejecutar(url: str | None, datos: dict) -> dict:
@@ -39,11 +63,18 @@ def imprimir(res: dict) -> None:
     print(f"\n=== {res['empresa_id']} | estado solver: {res['estado_solver']} ===")
     print(f"Pedidos: {s['pedidos_recibidos']} recibidos, {s['pedidos_ruteados']} ruteados, "
           f"{s['pedidos_rechazados']} rechazados")
-    print(f"Vehículos: {s['vehiculos_utilizados']}/{s['vehiculos_disponibles']} | "
+    print(f"Vehículos: {s['vehiculos_utilizados']}/{s['vehiculos_disponibles']} ({s['viajes']} viajes) | "
           f"{s['distancia_total_km']} km | costo {s['costo_total']:,.0f} | cómputo {s['tiempo_computo_seg']} s")
+    if res.get("estrategia_inicial_usada"):
+        print(f"Estrategia inicial usada: {res['estrategia_inicial_usada']}")
+    print("\nJornadas:")
+    for j in res["jornadas"]:
+        pausas = ", ".join(f"{p['nombre']} {p['inicio']}-{p['fin']} [{p['lugar']}]" for p in j["pausas"]) or "-"
+        print(f"   {j['vehiculo_id']:<15} {j['inicio']}→{j['fin']} ({j['duracion_min']:.0f} min) "
+              f"{j['viajes']} viaje(s), {j['pedidos']} pedidos | pausas: {pausas}")
     for r in res["rutas"]:
         u = r["uso_capacidad"]
-        print(f"\n[{r['vehiculo_id']}] {r['salida']}→{r['regreso']}  {r['distancia_km']} km  "
+        print(f"\n[{r['vehiculo_id']} · viaje {r['viaje']}] {r['salida']}→{r['regreso']}  {r['distancia_km']} km  "
               f"clases={r['clases_carga']}")
         print(f"   uso: peso {u['peso_pct']}% | volumen {u['volumen_pct']}% | piso {u['piso_pct']}%"
               + "".join(f" | {k}: piso {v['piso_pct']}%" for k, v in u["por_rango_termico"].items()))
@@ -57,6 +88,8 @@ def imprimir(res: dict) -> None:
         print("\nRechazados:")
         for r in res["rechazados"]:
             print(f"   {r['pedido_id']:<6} {r['codigo']:<30} [{r['etapa']}] {r['detalle']}")
+            for lim, sug in zip(r.get("restricciones_limitantes", []), r.get("sugerencias", [])):
+                print(f"          ↳ {lim}: {sug}")
 
 
 def main() -> None:
@@ -64,8 +97,10 @@ def main() -> None:
     ap.add_argument("--url", help="URL base de la API (si se omite, se usa el motor en proceso)")
     ap.add_argument("--datos", default=str(DATOS))
     ap.add_argument("--json", help="Ruta donde guardar la respuesta completa")
+    ap.add_argument("--asincrono", action="store_true", help="Usar /api/v1/trabajos (requiere --url)")
     a = ap.parse_args()
-    res = ejecutar(a.url, json.loads(Path(a.datos).read_text(encoding="utf-8")))
+    datos = json.loads(Path(a.datos).read_text(encoding="utf-8"))
+    res = ejecutar_asincrono(a.url, datos) if a.asincrono and a.url else ejecutar(a.url, datos)
     imprimir(res)
     if a.json:
         Path(a.json).write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")

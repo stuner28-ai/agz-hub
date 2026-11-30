@@ -21,12 +21,33 @@ class Compartimento(ModeloCDM):
     rango_termico: str = Field("AMBIENTE", examples=["AMBIENTE", "REFRIGERADO_2_8", "CONGELADO"])
     volumen_m3: float = Field(..., gt=0)
     superficie_piso_util_m2: float = Field(..., gt=0)
+    alto_interno_m: Optional[float] = Field(
+        None, gt=0, description="Limita los niveles de apilado reales: min(factor, alto_interno // alto_contenedor)"
+    )
+
+
+class PausaObligatoria(ModeloCDM):
+    """Pausa legal del chofer (p.ej. almuerzo). Debe empezar y terminar dentro de `ventana`.
+
+    Puede tomarse en viaje, esperando, en el depósito entre viajes, o fuera de la jornada si ésta no la cruza.
+    """
+
+    nombre: str = "PAUSA"
+    ventana: VentanaHoraria
+    duracion_min: int = Field(..., gt=0)
+
+    @model_validator(mode="after")
+    def _validar(self) -> "PausaObligatoria":
+        if self.duracion_min * 60 > self.ventana.fin_seg - self.ventana.inicio_seg:
+            raise ValueError(f"La pausa '{self.nombre}' no entra en su ventana")
+        return self
 
 
 class Chofer(ModeloCDM):
     id: str
     nombre: str
     tags_habilitados: set[str] = Field(default_factory=set)
+    pausas: list[PausaObligatoria] = Field(default_factory=list)
 
 
 class Vehiculo(ModeloCDM):
@@ -54,12 +75,17 @@ class Vehiculo(ModeloCDM):
 
     # Jornada
     turno: VentanaHoraria
-    duracion_max_jornada_min: Optional[int] = Field(None, gt=0)
+    duracion_max_jornada_min: Optional[int] = Field(None, gt=0, description="Desde la primera salida al último regreso")
+
+    # Multi-viaje: el vehículo vuelve al depósito, recarga y sale de nuevo dentro del mismo turno.
+    max_viajes: int = Field(1, ge=1, le=10)
+    tiempo_recarga_min: int = Field(30, ge=0, description="Tiempo en depósito entre dos viajes")
 
     # Costos (moneda de la empresa)
     costo_fijo: float = Field(0, ge=0)
     costo_por_km: float = Field(0, ge=0)
     costo_por_hora: float = Field(0, ge=0)
+    costo_por_viaje_adicional: float = Field(0, ge=0, description="El costo fijo se cobra una vez por jornada")
 
     @model_validator(mode="after")
     def _validar(self) -> "Vehiculo":
