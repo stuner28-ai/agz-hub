@@ -1,0 +1,9 @@
+[project]
+name = "vrp-saas"
+version = "0.1.0"
+description = "Motor universal de ruteo y consolidación de cargas (FastAPI + Google OR-Tools)"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

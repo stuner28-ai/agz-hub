@@ -1,0 +1,247 @@
+{
+  "empresa_id": "TENANT_LOGISTICA_DEMO",
+  "fecha_operacion": "2026-12-01",
+  "catalogo_contenedores": [
+    {
+      "id": "PALLET_ARLOG",
+      "nombre": "Pallet ARLOG 1,20 x 1,00",
+      "largo_cm": 120, "ancho_cm": 100, "alto_cm": 150,
+      "peso_tara_kg": 25,
+      "apilable": false, "factor_apilabilidad": 1,
+      "requiere_rampa_hidraulica": false,
+      "tiempo_servicio_por_unidad_seg": 180
+    },
+    {
+      "id": "ROLL_CONTAINER",
+      "nombre": "Roll Container 80 x 67",
+      "largo_cm": 80, "ancho_cm": 67, "alto_cm": 180,
+      "peso_tara_kg": 38,
+      "apilable": false, "factor_apilabilidad": 1,
+      "requiere_rampa_hidraulica": true,
+      "tiempo_servicio_por_unidad_seg": 90
+    },
+    {
+      "id": "CAJA_ESTANDAR",
+      "nombre": "Caja corrugada 40 x 30 x 30",
+      "largo_cm": 40, "ancho_cm": 30, "alto_cm": 30,
+      "peso_tara_kg": 0.4,
+      "apilable": true, "factor_apilabilidad": 6,
+      "requiere_rampa_hidraulica": false,
+      "tiempo_servicio_por_unidad_seg": 12
+    }
+  ],
+  "depositos": [
+    {"id": "CD_POMPEYA", "nombre": "Centro de Distribución Pompeya",
+     "ubicacion": {"lat": -34.6505, "lon": -58.4180, "direccion": "Av. Sáenz 1200, CABA"}}
+  ],
+  "flota": [
+    {
+      "id": "SEMI_01", "descripcion": "Semirremolque 13,6 m - habilitado mercancías peligrosas",
+      "deposito_inicio_id": "CD_POMPEYA",
+      "capacidad_peso_kg": 26000,
+      "compartimentos": [{"id": "C1", "rango_termico": "AMBIENTE", "volumen_m3": 85, "superficie_piso_util_m2": 33}],
+      "peso_bruto_total_kg": 45000, "altura_m": 4.1, "largo_m": 18.5,
+      "tiene_rampa_hidraulica": false, "separacion_estanca": false,
+      "tags_habilitados": [],
+      "chofer": {"id": "CH_01", "nombre": "Chofer licencia peligrosas", "tags_habilitados": ["CARGA_PELIGROSA_CLASE_3"]},
+      "turno": {"inicio": "06:00", "fin": "18:00"},
+      "duracion_max_jornada_min": 600,
+      "costo_fijo": 180000, "costo_por_km": 1800, "costo_por_hora": 30000
+    },
+    {
+      "id": "FRIO_BITEMP_01", "descripcion": "Camión bi-temperatura con rampa",
+      "deposito_inicio_id": "CD_POMPEYA",
+      "capacidad_peso_kg": 9000,
+      "compartimentos": [
+        {"id": "C_AMB", "rango_termico": "AMBIENTE", "volumen_m3": 22, "superficie_piso_util_m2": 9},
+        {"id": "C_FRIO", "rango_termico": "REFRIGERADO_2_8", "volumen_m3": 14, "superficie_piso_util_m2": 5.5}
+      ],
+      "peso_bruto_total_kg": 16000, "altura_m": 3.9, "largo_m": 9.5,
+      "tiene_rampa_hidraulica": true, "separacion_estanca": true,
+      "tags_habilitados": ["SENASA", "ANMAT_GDP"],
+      "chofer": {"id": "CH_02", "nombre": "Chofer BPD farma", "tags_habilitados": ["ANMAT_GDP"]},
+      "turno": {"inicio": "05:00", "fin": "17:00"},
+      "costo_fijo": 120000, "costo_por_km": 1300, "costo_por_hora": 25000
+    },
+    {
+      "id": "UTILITARIO_01", "descripcion": "Utilitario liviano con permiso Mercado de Abasto",
+      "deposito_inicio_id": "CD_POMPEYA",
+      "capacidad_peso_kg": 1200,
+      "compartimentos": [{"id": "C1", "rango_termico": "AMBIENTE", "volumen_m3": 9, "superficie_piso_util_m2": 4.8}],
+      "peso_bruto_total_kg": 3200, "altura_m": 2.5, "largo_m": 5.5,
+      "tiene_rampa_hidraulica": false, "separacion_estanca": false,
+      "tags_habilitados": ["PERMISO_ABASTO", "SENASA"],
+      "turno": {"inicio": "04:30", "fin": "14:00"},
+      "costo_fijo": 40000, "costo_por_km": 500, "costo_por_hora": 15000
+    },
+    {
+      "id": "MEDIANO_01", "descripcion": "Camión mediano con rampa - SENASA",
+      "deposito_inicio_id": "CD_POMPEYA",
+      "capacidad_peso_kg": 7000,
+      "compartimentos": [{"id": "C1", "rango_termico": "AMBIENTE", "volumen_m3": 40, "superficie_piso_util_m2": 17}],
+      "peso_bruto_total_kg": 14000, "altura_m": 3.7, "largo_m": 9.0,
+      "tiene_rampa_hidraulica": true, "separacion_estanca": false,
+      "tags_habilitados": ["SENASA"],
+      "turno": {"inicio": "06:00", "fin": "18:00"},
+      "costo_fijo": 90000, "costo_por_km": 1000, "costo_por_hora": 22000
+    },
+    {
+      "id": "MEDIANO_02", "descripcion": "Camión mediano sin rampa",
+      "deposito_inicio_id": "CD_POMPEYA",
+      "capacidad_peso_kg": 7000,
+      "compartimentos": [{"id": "C1", "rango_termico": "AMBIENTE", "volumen_m3": 40, "superficie_piso_util_m2": 17}],
+      "peso_bruto_total_kg": 14000, "altura_m": 3.7, "largo_m": 9.0,
+      "tiene_rampa_hidraulica": false, "separacion_estanca": false,
+      "tags_habilitados": [],
+      "turno": {"inicio": "07:00", "fin": "19:00"},
+      "costo_fijo": 85000, "costo_por_km": 950, "costo_por_hora": 22000
+    }
+  ],
+  "zonas": [
+    {"id": "Z_CABA", "nombre": "CABA general"},
+    {"id": "Z_GBA", "nombre": "Conurbano bonaerense"},
+    {
+      "id": "Z_MICROCENTRO", "nombre": "Microcentro porteño",
+      "peso_bruto_max_vehiculo_kg": 16000, "altura_max_m": 4.0, "largo_max_m": 10.0,
+      "ventana_circulacion_municipal": {"inicio": "06:00", "fin": "10:00"}
+    },
+    {
+      "id": "Z_MERCADO_ABASTO", "nombre": "Mercado de Abasto - sólo vehículos livianos",
+      "tags_requeridos": ["PERMISO_ABASTO"],
+      "peso_bruto_max_vehiculo_kg": 3500, "altura_max_m": 2.6, "largo_max_m": 6.0,
+      "ventana_circulacion_municipal": {"inicio": "05:00", "fin": "11:00"}
+    }
+  ],
+  "reglas_incompatibilidad": [
+    {"clase_a": "QUIMICO_PELIGROSO", "clase_b": "ALIMENTO", "permite_con_separacion_estanca": true,
+     "motivo": "Riesgo de contaminación cruzada (Res. SENASA)"},
+    {"clase_a": "QUIMICO_PELIGROSO", "clase_b": "FARMA", "permite_con_separacion_estanca": false,
+     "motivo": "Buenas Prácticas de Distribución ANMAT: segregación total"}
+  ],
+  "pedidos": [
+    {
+      "id": "P-001", "cliente_id": "SUPER_PALERMO", "zona_id": "Z_CABA",
+      "ubicacion": {"lat": -34.5800, "lon": -58.4250},
+      "lineas": [
+        {"tipo_contenedor_id": "ROLL_CONTAINER", "cantidad": 6, "peso_neto_kg": 1800},
+        {"tipo_contenedor_id": "CAJA_ESTANDAR", "cantidad": 20, "peso_neto_kg": 160}
+      ],
+      "ventana": {"inicio": "07:00", "fin": "11:00"}, "clase_carga": "ALIMENTO"
+    },
+    {
+      "id": "P-002", "cliente_id": "SUPER_BELGRANO", "zona_id": "Z_CABA",
+      "ubicacion": {"lat": -34.5620, "lon": -58.4560},
+      "lineas": [{"tipo_contenedor_id": "ROLL_CONTAINER", "cantidad": 8, "peso_neto_kg": 2400}],
+      "ventana": {"inicio": "08:00", "fin": "12:00"}, "clase_carga": "ALIMENTO"
+    },
+    {
+      "id": "P-003", "cliente_id": "ALMACEN_CABALLITO", "zona_id": "Z_CABA",
+      "ubicacion": {"lat": -34.6180, "lon": -58.4400},
+      "lineas": [{"tipo_contenedor_id": "CAJA_ESTANDAR", "cantidad": 60, "peso_neto_kg": 480}],
+      "ventana": {"inicio": "09:00", "fin": "13:00"}, "clase_carga": "ALIMENTO"
+    },
+    {
+      "id": "P-004", "cliente_id": "FERRETERIA_AVELLANEDA", "zona_id": "Z_GBA",
+      "ubicacion": {"lat": -34.6620, "lon": -58.3650},
+      "lineas": [{"tipo_contenedor_id": "PALLET_ARLOG", "cantidad": 4, "peso_neto_kg": 1600}],
+      "ventana": {"inicio": "08:00", "fin": "16:00"}, "clase_carga": "GENERAL"
+    },
+    {
+      "id": "P-005", "cliente_id": "DISTRIBUIDORA_LANUS", "zona_id": "Z_GBA",
+      "ubicacion": {"lat": -34.7060, "lon": -58.3920},
+      "lineas": [{"tipo_contenedor_id": "PALLET_ARLOG", "cantidad": 10, "peso_neto_kg": 5000}],
+      "ventana": {"inicio": "07:00", "fin": "15:00"}, "clase_carga": "ALIMENTO"
+    },
+    {
+      "id": "P-006", "cliente_id": "HOSPITAL_ITALIANO_FARMACIA", "zona_id": "Z_CABA",
+      "ubicacion": {"lat": -34.6065, "lon": -58.4255, "direccion": "Tte. Gral. Perón 4190, CABA"},
+      "lineas": [{"tipo_contenedor_id": "CAJA_ESTANDAR", "cantidad": 40, "peso_neto_kg": 200}],
+      "ventana": {"inicio": "07:00", "fin": "10:00"},
+      "tags_requeridos": ["ANMAT_GDP"],
+      "clase_carga": "FARMA", "rango_termico": "REFRIGERADO_2_8",
+      "tiempo_max_en_transito_min": 45, "prioridad": 10
+    },
+    {
+      "id": "P-007", "cliente_id": "QUIMICA_DOCK_SUD", "zona_id": "Z_GBA",
+      "ubicacion": {"lat": -34.6450, "lon": -58.3400},
+      "lineas": [{"tipo_contenedor_id": "PALLET_ARLOG", "cantidad": 6, "peso_neto_kg": 3600}],
+      "ventana": {"inicio": "08:00", "fin": "14:00"},
+      "tags_requeridos": ["CARGA_PELIGROSA_CLASE_3"],
+      "clase_carga": "QUIMICO_PELIGROSO", "prioridad": 5
+    },
+    {
+      "id": "P-008", "cliente_id": "PUESTO_MERCADO_ABASTO", "zona_id": "Z_MERCADO_ABASTO",
+      "ubicacion": {"lat": -34.6040, "lon": -58.4110},
+      "lineas": [{"tipo_contenedor_id": "CAJA_ESTANDAR", "cantidad": 50, "peso_neto_kg": 500}],
+      "ventana": {"inicio": "05:30", "fin": "09:00"},
+      "tags_requeridos": ["SENASA"], "clase_carga": "ALIMENTO"
+    },
+    {
+      "id": "P-009", "cliente_id": "OFICINA_MICROCENTRO", "zona_id": "Z_MICROCENTRO",
+      "ubicacion": {"lat": -34.6040, "lon": -58.3750},
+      "lineas": [{"tipo_contenedor_id": "CAJA_ESTANDAR", "cantidad": 15, "peso_neto_kg": 90}],
+      "ventana": {"inicio": "14:00", "fin": "18:00"}, "clase_carga": "GENERAL"
+    },
+    {
+      "id": "P-010", "cliente_id": "KIOSCO_MICROCENTRO", "zona_id": "Z_MICROCENTRO",
+      "ubicacion": {"lat": -34.6070, "lon": -58.3770},
+      "lineas": [{"tipo_contenedor_id": "CAJA_ESTANDAR", "cantidad": 30, "peso_neto_kg": 210}],
+      "ventana": {"inicio": "07:00", "fin": "12:00"}, "clase_carga": "ALIMENTO"
+    },
+    {
+      "id": "P-011", "cliente_id": "SUPER_VICENTE_LOPEZ", "zona_id": "Z_GBA",
+      "ubicacion": {"lat": -34.5260, "lon": -58.4750},
+      "lineas": [{"tipo_contenedor_id": "ROLL_CONTAINER", "cantidad": 5, "peso_neto_kg": 1500}],
+      "ventana": {"inicio": "10:00", "fin": "14:00"}, "clase_carga": "ALIMENTO"
+    },
+    {
+      "id": "P-012", "cliente_id": "CORRALON_SAN_ISIDRO", "zona_id": "Z_GBA",
+      "ubicacion": {"lat": -34.4720, "lon": -58.5120},
+      "lineas": [{"tipo_contenedor_id": "PALLET_ARLOG", "cantidad": 3, "peso_neto_kg": 2100}],
+      "ventana": {"inicio": "09:00", "fin": "17:00"}, "clase_carga": "GENERAL"
+    },
+    {
+      "id": "P-013", "cliente_id": "PINTURERIA_QUILMES", "zona_id": "Z_GBA",
+      "ubicacion": {"lat": -34.7240, "lon": -58.2540},
+      "lineas": [{"tipo_contenedor_id": "PALLET_ARLOG", "cantidad": 3, "peso_neto_kg": 1800}],
+      "ventana": {"inicio": "09:00", "fin": "15:00"},
+      "tags_requeridos": ["CARGA_PELIGROSA_CLASE_3"], "clase_carga": "QUIMICO_PELIGROSO"
+    },
+    {
+      "id": "P-014", "cliente_id": "JOYERIA_PUERTO_MADERO", "zona_id": "Z_CABA",
+      "ubicacion": {"lat": -34.6110, "lon": -58.3630},
+      "lineas": [{"tipo_contenedor_id": "CAJA_ESTANDAR", "cantidad": 2, "peso_neto_kg": 10}],
+      "ventana": {"inicio": "10:00", "fin": "16:00"},
+      "tags_requeridos": ["CUSTODIA"], "clase_carga": "VALORES"
+    },
+    {
+      "id": "P-015", "cliente_id": "RESTAURANTE_RECOLETA", "zona_id": "Z_CABA",
+      "ubicacion": {"lat": -34.5880, "lon": -58.3930},
+      "lineas": [{"tipo_contenedor_id": "CAJA_ESTANDAR", "cantidad": 25, "peso_neto_kg": 250}],
+      "ventana": {"inicio": "08:00", "fin": "11:30"},
+      "tags_requeridos": ["SENASA"], "clase_carga": "ALIMENTO", "rango_termico": "REFRIGERADO_2_8"
+    },
+    {
+      "id": "P-016", "cliente_id": "DROGUERIA_SAAVEDRA", "zona_id": "Z_CABA",
+      "ubicacion": {"lat": -34.5530, "lon": -58.4850},
+      "lineas": [{"tipo_contenedor_id": "CAJA_ESTANDAR", "cantidad": 30, "peso_neto_kg": 150}],
+      "ventana": {"inicio": "09:00", "fin": "15:00"},
+      "tags_requeridos": ["ANMAT_GDP"], "clase_carga": "FARMA"
+    },
+    {
+      "id": "P-017", "cliente_id": "PUESTO_ABASTO_ROLLS", "zona_id": "Z_MERCADO_ABASTO",
+      "ubicacion": {"lat": -34.6035, "lon": -58.4105},
+      "lineas": [{"tipo_contenedor_id": "ROLL_CONTAINER", "cantidad": 2, "peso_neto_kg": 300}],
+      "ventana": {"inicio": "06:00", "fin": "10:00"},
+      "clase_carga": "ALIMENTO"
+    }
+  ],
+  "configuracion": {
+    "tiempo_limite_seg": 5,
+    "factor_seguridad_piso": 0.85,
+    "tiempo_fijo_arribo_seg": 300,
+    "velocidad_promedio_kmh": 25,
+    "factor_circuidad": 1.35,
+    "penalizacion_no_asignado": 5000000
+  }
+}
