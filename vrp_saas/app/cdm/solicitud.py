@@ -36,12 +36,30 @@ class ModoHuellaPiso(str, Enum):
     FRACCIONAL = "FRACCIONAL"                  # (superficie_base * cantidad) / niveles
 
 
+class ProveedorCartografico(str, Enum):
+    AUTO = "AUTO"            # OSRM si el servidor tiene uno configurado; si no, Haversine
+    HAVERSINE = "HAVERSINE"
+    OSRM = "OSRM"
+
+
+class AnteFallaCartografia(str, Enum):
+    RESPALDO_HAVERSINE = "RESPALDO_HAVERSINE"  # sigue con Haversine e informa la advertencia
+    ERROR = "ERROR"                            # no rutea: pedidos rechazados con CARTOGRAFIA_NO_DISPONIBLE
+
+
 class ConfiguracionMotor(ModeloCDM):
     tiempo_limite_seg: float = Field(10, gt=0, le=600)
     factor_seguridad_piso: float = Field(0.85, gt=0, le=1)
     modo_huella_piso: ModoHuellaPiso = ModoHuellaPiso.POSICIONES_ENTERAS
     tiempo_fijo_arribo_seg: int = Field(300, ge=0)
-    # Cartografía Fase 1 (Haversine). En Fase 2 lo reemplaza OSRM.
+    # Cartografía
+    proveedor_cartografico: ProveedorCartografico = ProveedorCartografico.AUTO
+    ante_falla_cartografia: AnteFallaCartografia = AnteFallaCartografia.RESPALDO_HAVERSINE
+    max_distancia_snap_m: float = Field(
+        500, gt=0, description="Si OSRM encastra el punto a más de esta distancia de una calle: geocodificación mala"
+    )
+    incluir_geometria: bool = Field(False, description="Trazado por calle de cada viaje (GeoJSON) en la respuesta")
+    # Parámetros de Haversine (proveedor sin red vial, o respaldo).
     velocidad_promedio_kmh: float = Field(25, gt=0)
     factor_circuidad: float = Field(1.35, ge=1)
     # Penalización por pedido no asignado (moneda), multiplicada por la prioridad del pedido.

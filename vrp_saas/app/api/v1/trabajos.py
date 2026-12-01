@@ -6,8 +6,10 @@ Aislamiento multi-tenant: todas las operaciones exigen `X-Empresa-Id`. Un trabaj
 from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import HTMLResponse
 
-from app.cdm import EstadoTrabajo, Trabajo
+from app.cdm import EstadoTrabajo, ResultadoOptimizacion, Trabajo
+from app.mapa import resultado_a_geojson, resultado_a_html
 from app.trabajos import GestorTrabajos, SolicitudTrabajo
 
 router = APIRouter(prefix="/api/v1/trabajos", tags=["trabajos asíncronos"])
@@ -52,3 +54,29 @@ def cancelar_trabajo(trabajo_id: str, request: Request, x_empresa_id: str = Head
     if r is False:
         raise HTTPException(409, "El trabajo ya está en proceso o finalizado y no puede cancelarse")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _resultado(request: Request, trabajo_id: str, empresa_id: Optional[str]) -> ResultadoOptimizacion:
+    if not empresa_id:
+        raise HTTPException(422, "Falta X-Empresa-Id (header) o empresa_id (query)")
+    t = _gestor(request).obtener(trabajo_id, empresa_id)
+    if t is None:
+        raise HTTPException(404, "Trabajo inexistente")
+    if t.estado != EstadoTrabajo.COMPLETADO or t.resultado is None:
+        raise HTTPException(409, f"El trabajo está {t.estado.value}: el mapa estará disponible al completarse")
+    return t.resultado
+
+
+@router.get("/{trabajo_id}/geojson")
+def geojson_trabajo(trabajo_id: str, request: Request, x_empresa_id: Optional[str] = Header(None),
+                    empresa_id: Optional[str] = Query(None)) -> dict:
+    return resultado_a_geojson(_resultado(request, trabajo_id, x_empresa_id or empresa_id))
+
+
+@router.get("/{trabajo_id}/mapa", response_class=HTMLResponse)
+def mapa_trabajo(trabajo_id: str, request: Request, x_empresa_id: Optional[str] = Header(None),
+                 empresa_id: Optional[str] = Query(None)) -> HTMLResponse:
+    """Abrible desde el navegador: acepta `?empresa_id=` porque un link no puede enviar headers.
+    Fase 4: reemplazar por un token firmado de corta duración."""
+    res = _resultado(request, trabajo_id, x_empresa_id or empresa_id)
+    return HTMLResponse(resultado_a_html(res, f"Plan de ruteo · trabajo {trabajo_id[:8]}"))

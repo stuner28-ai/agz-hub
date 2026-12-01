@@ -13,6 +13,7 @@ class CodigoRechazo(str, Enum):
     PEDIDO_DUPLICADO = "PEDIDO_DUPLICADO"
     CONTENEDOR_DESCONOCIDO = "CONTENEDOR_DESCONOCIDO"
     ZONA_DESCONOCIDA = "ZONA_DESCONOCIDA"
+    UBICACION_FUERA_DE_RED = "UBICACION_FUERA_DE_RED"
     # --- Reglas pre-solver ---
     CONFLICTO_VENTANA_ZONA = "CONFLICTO_VENTANA_ZONA"
     SIN_VEHICULO_HABILITADO_TAGS = "SIN_VEHICULO_HABILITADO_TAGS"
@@ -21,6 +22,7 @@ class CodigoRechazo(str, Enum):
     SIN_COMPARTIMENTO_TERMICO = "SIN_COMPARTIMENTO_TERMICO"
     EXCEDE_ALTURA_INTERNA = "EXCEDE_ALTURA_INTERNA"
     EXCEDE_CAPACIDAD_VEHICULO = "EXCEDE_CAPACIDAD_VEHICULO"
+    SIN_RUTA_VIAL = "SIN_RUTA_VIAL"
     TIEMPO_TRANSITO_EXCEDIDO = "TIEMPO_TRANSITO_EXCEDIDO"
     VENTANA_INALCANZABLE = "VENTANA_INALCANZABLE"
     # --- Decisión del solver (penalización blanda AddDisjunction) ---
@@ -32,6 +34,7 @@ class CodigoRechazo(str, Enum):
     BLOQUEO_JORNADA = "BLOQUEO_JORNADA"
     CONFLICTO_COMBINATORIO = "CONFLICTO_COMBINATORIO"
     SOLVER_SIN_SOLUCION = "SOLVER_SIN_SOLUCION"
+    CARTOGRAFIA_NO_DISPONIBLE = "CARTOGRAFIA_NO_DISPONIBLE"
 
 
 class EtapaRechazo(str, Enum):
@@ -51,6 +54,8 @@ class PedidoRechazado(BaseModel):
     sugerencias: list[str] = Field(
         default_factory=list, description="Una sugerencia cuantificada por cada restricción limitante (mismo orden)"
     )
+    lat: Optional[float] = None
+    lon: Optional[float] = None
 
 
 class Parada(BaseModel):
@@ -97,6 +102,7 @@ class Ruta(BaseModel):
     viaje: int = 1
     chofer_id: Optional[str]
     deposito_salida: str
+    deposito_regreso: Optional[str] = None
     salida: str
     regreso: str
     distancia_km: float
@@ -105,6 +111,11 @@ class Ruta(BaseModel):
     clases_carga: list[str]
     uso_capacidad: UsoCapacidad
     paradas: list[Parada]
+    perfil_ruteo: str = "auto"
+    geometria: Optional[list[list[float]]] = Field(
+        None, description="[lon, lat] depósito → paradas → depósito (GeoJSON LineString). Ver incluir_geometria"
+    )
+    geometria_fuente: Optional[str] = None
 
 
 class Jornada(BaseModel):
@@ -134,6 +145,19 @@ class Resumen(BaseModel):
     tiempo_computo_seg: float
 
 
+class DepositoResultado(BaseModel):
+    id: str
+    nombre: str
+    lat: float
+    lon: float
+
+
+class InfoCartografia(BaseModel):
+    proveedor_solicitado: str
+    fuente_por_perfil: dict[str, str] = Field(default_factory=dict)
+    advertencias: list[str] = Field(default_factory=list)
+
+
 class ResultadoOptimizacion(BaseModel):
     empresa_id: str
     estado_solver: str
@@ -142,6 +166,8 @@ class ResultadoOptimizacion(BaseModel):
     jornadas: list[Jornada] = Field(default_factory=list)
     rutas: list[Ruta]
     rechazados: list[PedidoRechazado]
+    depositos: list[DepositoResultado] = Field(default_factory=list)
+    cartografia: Optional[InfoCartografia] = None
 
 
 class NodoDiagnostico(BaseModel):

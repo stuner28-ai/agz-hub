@@ -59,8 +59,10 @@ class ModeloRuteo:
     parametros: object
     n_depositos: int
     viajes: list[Viaje]
-    distancia: list[list[int]]
-    tiempo: list[list[int]]
+    # Matrices locales (nodos de ruteo) por clave (perfil, factor_tiempo); cada viaje apunta a su clave.
+    distancias: dict[str, list[list[int]]]
+    tiempos: dict[tuple[str, float], list[list[int]]]
+    clave_de_viaje: list[tuple[str, float]]
     servicio: list[int]
     pausas: list[tuple[int, PausaObligatoria, object]] = field(default_factory=list)  # (fisico, pausa, IntervalVar)
     relajacion: Relajacion = Relajacion()
@@ -68,6 +70,12 @@ class ModeloRuteo:
 
     def idx_nodo(self, k: int) -> int:
         return self.manager.NodeToIndex(self.n_depositos + k)
+
+    def tiempo(self, t: int) -> list[list[int]]:
+        return self.tiempos[self.clave_de_viaje[t]]
+
+    def distancia(self, t: int) -> list[list[int]]:
+        return self.distancias[self.clave_de_viaje[t][0]]
 
     def viajes_de_fisico(self, v: int) -> set[int]:
         return {t for t, vj in enumerate(self.viajes) if vj.fisico == v}
@@ -109,10 +117,18 @@ def construir_modelo(
     pos_dep = {d: i for i, d in enumerate(deps)}
     n_dep = len(deps)
     a_matriz = [prob.idx_deposito[d] for d in deps] + [n.idx_matriz for n in nodos]
-    D = [[prob.matrices.distancia_m[a][b] for b in a_matriz] for a in a_matriz]
-    T = [[prob.matrices.tiempo_seg[a][b] for b in a_matriz] for a in a_matriz]
     servicio = [0] * n_dep + [n.consumo.tiempo_servicio_seg for n in nodos]
     N = len(a_matriz)
+    red = prob.red
+    clave_de_viaje = [red.clave(vj.fisico) for vj in viajes]
+    tiempos = {}
+    for clave in dict.fromkeys(clave_de_viaje):
+        global_t = red.tiempo_por_clave(clave)
+        tiempos[clave] = [[global_t[a][b] for b in a_matriz] for a in a_matriz]
+    distancias = {}
+    for perfil in dict.fromkeys(c[0] for c in clave_de_viaje):
+        global_d = red.por_perfil[perfil].distancia_m
+        distancias[perfil] = [[global_d[a][b] for b in a_matriz] for a in a_matriz]
 
     manager = pywrapcp.RoutingIndexManager(
         N, nt,
@@ -121,22 +137,27 @@ def construir_modelo(
     )
     routing = pywrapcp.RoutingModel(manager)
     solver = routing.solver()
-    modelo = ModeloRuteo(manager, routing, None, n_dep, viajes, D, T, servicio, relajacion=rel)
+    modelo = ModeloRuteo(manager, routing, None, n_dep, viajes, distancias, tiempos, clave_de_viaje, servicio,
+                         relajacion=rel)
 
-    # ---- Costos: arco por km (callbacks compartidos), fijo una vez por jornada ----
-    cache_costos: dict[float, int] = {}
+    # ---- Costos: arco por km según la red del perfil (callbacks compartidos), fijo una vez por jornada ----
+    cache_costos: dict[tuple[str, float], int] = {}
     for t, vj in enumerate(viajes):
         veh = flota[vj.fisico]
-        if veh.costo_por_km not in cache_costos:
+        ck = (veh.perfil_ruteo, veh.costo_por_km)
+        if ck not in cache_costos:
+            D = distancias[veh.perfil_ruteo]
             m = [[int(round(D[a][b] * veh.costo_por_km * ESCALA_COSTO / 1000)) for b in range(N)] for a in range(N)]
-            cache_costos[veh.costo_por_km] = routing.RegisterTransitMatrix(m)
-        routing.SetArcCostEvaluatorOfVehicle(cache_costos[veh.costo_por_km], t)
+            cache_costos[ck] = routing.RegisterTransitMatrix(m)
+        routing.SetArcCostEvaluatorOfVehicle(cache_costos[ck], t)
         fijo = veh.costo_fijo if vj.numero == 0 else veh.costo_por_viaje_adicional
         routing.SetFixedCostOfVehicle(int(round(fijo * ESCALA_COSTO)), t)
 
-    # ---- Dimensión Tiempo (VRPTW) ----
-    t_cb = routing.RegisterTransitMatrix([[T[a][b] + servicio[a] for b in range(N)] for a in range(N)])
-    routing.AddDimension(t_cb, horizonte, horizonte, False, "Tiempo")
+    # ---- Dimensión Tiempo (VRPTW): tránsitos por vehículo (perfil de ruteo x factor_tiempo) ----
+    cb_tiempo = {clave: routing.RegisterTransitMatrix([[T[a][b] + servicio[a] for b in range(N)] for a in range(N)])
+                 for clave, T in tiempos.items()}
+    routing.AddDimensionWithVehicleTransits([cb_tiempo[c] for c in clave_de_viaje], horizonte, horizonte, False,
+                                            "Tiempo")
     dim_t = routing.GetDimensionOrDie("Tiempo")
     for k, n in enumerate(nodos):
         ini, fin = n.ventana_ini, n.ventana_fin

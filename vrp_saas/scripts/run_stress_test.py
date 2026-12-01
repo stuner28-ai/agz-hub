@@ -5,6 +5,7 @@ Uso:
     python scripts/run_stress_test.py --url http://localhost:8000   # contra la API levantada con uvicorn
     python scripts/run_stress_test.py --url http://localhost:8000 --asincrono   # vía /api/v1/trabajos (202 + polling)
     python scripts/run_stress_test.py --json salida.json    # además guarda la respuesta completa
+    python scripts/run_stress_test.py --mapa plan.html --geojson plan.geojson   # visualización (Fase 2)
 """
 from __future__ import annotations
 
@@ -98,12 +99,27 @@ def main() -> None:
     ap.add_argument("--datos", default=str(DATOS))
     ap.add_argument("--json", help="Ruta donde guardar la respuesta completa")
     ap.add_argument("--asincrono", action="store_true", help="Usar /api/v1/trabajos (requiere --url)")
+    ap.add_argument("--mapa", help="Ruta del mapa HTML a generar (activa el trazado por calle)")
+    ap.add_argument("--geojson", help="Ruta del GeoJSON a generar (activa el trazado por calle)")
     a = ap.parse_args()
     datos = json.loads(Path(a.datos).read_text(encoding="utf-8"))
+    if a.mapa or a.geojson:
+        datos["configuracion"]["incluir_geometria"] = True
     res = ejecutar_asincrono(a.url, datos) if a.asincrono and a.url else ejecutar(a.url, datos)
     imprimir(res)
     if a.json:
         Path(a.json).write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
+    if a.mapa or a.geojson:
+        from app.cdm import ResultadoOptimizacion
+        from app.mapa import resultado_a_geojson, resultado_a_html
+
+        r = ResultadoOptimizacion.model_validate(res)
+        if a.mapa:
+            Path(a.mapa).write_text(resultado_a_html(r, f"Plan de ruteo · {r.empresa_id}"), encoding="utf-8")
+            print(f"\nMapa: {a.mapa}")
+        if a.geojson:
+            Path(a.geojson).write_text(json.dumps(resultado_a_geojson(r), ensure_ascii=False), encoding="utf-8")
+            print(f"GeoJSON: {a.geojson}")
 
 
 if __name__ == "__main__":

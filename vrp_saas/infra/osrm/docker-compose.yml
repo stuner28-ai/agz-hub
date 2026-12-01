@@ -1,0 +1,18 @@
+# Servidores OSRM (uno por perfil de ruteo) para el motor de ruteo.
+# Preparar los datos primero:  ./preparar.sh   (descarga el extracto de OSM y genera los grafos MLD)
+# Luego:  docker compose up -d  y en la API:
+#   VRP_OSRM_URL=http://localhost:5000  VRP_OSRM_URL_CAMION=http://localhost:5001  VRP_OSRM_MAX_TABLA=500
+services:
+  osrm-auto:
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    command: osrm-routed --algorithm mld --max-table-size 500 /data/auto/region.osrm
+    volumes: ["./datos:/data:ro"]
+    ports: ["5000:5000"]
+    restart: unless-stopped
+
+  osrm-camion:
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+    command: osrm-routed --algorithm mld --max-table-size 500 /data/camion/region.osrm
+    volumes: ["./datos:/data:ro"]
+    ports: ["5001:5000"]
+    restart: unless-stopped

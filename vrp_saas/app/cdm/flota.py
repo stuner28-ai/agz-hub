@@ -65,6 +65,10 @@ class Vehiculo(ModeloCDM):
     altura_m: float = Field(..., gt=0)
     largo_m: float = Field(..., gt=0)
     tiene_rampa_hidraulica: bool = False
+    # Cartografía: perfil de ruteo (un servidor OSRM por perfil) y multiplicador de tiempos de viaje,
+    # p.ej. 1.15 para un semirremolque que circula más lento que el perfil base.
+    perfil_ruteo: str = Field("auto", pattern=r"^[a-z0-9_]{1,32}$")
+    factor_tiempo: float = Field(1.0, ge=0.5, le=3.0)
     separacion_estanca: bool = Field(
         False, description="Compartimentos estancos: permite clases incompatibles si la regla lo admite"
     )

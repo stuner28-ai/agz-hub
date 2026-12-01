@@ -3,14 +3,17 @@ from __future__ import annotations
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Optional
 
 from ortools.constraint_solver import routing_enums_pb2
 
-from app.cartografia import ProveedorMatriz
+from app.cartografia import ErrorCartografia, ProveedorMatriz, linea_recta
 from app.cdm import (
     CodigoRechazo,
+    DepositoResultado,
+    InfoCartografia,
     EtapaRechazo,
     Jornada,
     Metaheuristica,
@@ -74,12 +77,12 @@ def _leer_solucion(m: ModeloRuteo, s) -> list[_ViajeResuelto]:
         prev, idx = routing.Start(t), s.Value(routing.NextVar(routing.Start(t)))
         while True:
             a, b = manager.IndexToNode(prev), manager.IndexToNode(idx)
-            vr.dist_m += m.distancia[a][b]
+            vr.dist_m += m.distancia(t)[a][b]
             if routing.IsEnd(idx):
                 break
             partida = s.Value(dim_t.CumulVar(prev)) + m.servicio[a]
             inicio = s.Value(dim_t.CumulVar(idx))
-            llegada = partida + m.tiempo[a][b]
+            llegada = partida + m.tiempo(t)[a][b]
             # Si una pausa del chofer cae en este tramo, se asume tomada antes de llegar.
             for p_ini, p_fin, ts in pausas:
                 if t in ts and partida <= p_ini and p_fin <= inicio:
@@ -148,6 +151,14 @@ class MotorRuteo:
                 descartados = [k for k in range(len(prob.nodos)) if k not in servidos]
                 diag = _Diagnosticador(prob, rutas_de_solucion(modelo, solucion), servidos, rutas)
                 rechazados += [diag.diagnosticar(k, i) for i, k in enumerate(descartados)]
+                if sol.configuracion.incluir_geometria:
+                    self._agregar_geometria(prob, rutas)
+
+        # Coordenadas en todos los rechazos (para el mapa), cualquiera sea la etapa que los generó.
+        ubic = {p.id: p.ubicacion for p in sol.pedidos}
+        rechazados = [r if r.lat is not None or r.pedido_id not in ubic else
+                      r.model_copy(update={"lat": ubic[r.pedido_id].lat, "lon": ubic[r.pedido_id].lon})
+                      for r in rechazados]
 
         return ResultadoOptimizacion(
             empresa_id=sol.empresa_id,
@@ -167,7 +178,36 @@ class MotorRuteo:
             jornadas=jornadas,
             rutas=rutas,
             rechazados=rechazados,
+            depositos=[DepositoResultado(id=d.id, nombre=d.nombre, lat=d.ubicacion.lat, lon=d.ubicacion.lon)
+                       for d in sol.depositos],
+            cartografia=InfoCartografia(proveedor_solicitado=prob.proveedor_solicitado,
+                                        fuente_por_perfil=prob.fuente_por_perfil,
+                                        advertencias=prob.advertencias),
         )
+
+    # ------------------------------------------------------------------ geometría
+    @staticmethod
+    def _agregar_geometria(prob: ProblemaPreprocesado, rutas: list[Ruta]) -> None:
+        """Trazado por calle de cada viaje (en paralelo). Si el proveedor falla, línea recta + advertencia."""
+        sol = prob.solicitud
+        deps = {d.id: d.ubicacion for d in sol.depositos}
+        flota = {v.id: v for v in sol.flota}
+        ubic = {p.id: p.ubicacion for p in sol.pedidos}
+
+        def trazar(r: Ruta) -> None:
+            veh = flota[r.vehiculo_id]
+            puntos = [deps[veh.deposito_inicio_id]] + [ubic[p.pedido_id] for p in r.paradas] + \
+                     [deps[veh.deposito_fin_id]]
+            proveedor = prob.red.proveedores[veh.perfil_ruteo]
+            try:
+                r.geometria = proveedor.geometria(puntos, veh.perfil_ruteo)
+                r.geometria_fuente = proveedor.nombre
+            except ErrorCartografia as e:
+                r.geometria, r.geometria_fuente = linea_recta(puntos), "LINEA_RECTA (respaldo)"
+                prob.advertencias.append(f"Geometría de {r.vehiculo_id} viaje {r.viaje}: {e}")
+
+        with ThreadPoolExecutor(4) as ex:
+            list(ex.map(trazar, rutas))
 
     # ------------------------------------------------------------------ extracción
     @staticmethod
@@ -211,9 +251,9 @@ class MotorRuteo:
             horas = (vr.regreso - vr.salida) / 3600
             fijo = veh.costo_fijo if vj.numero == 0 else veh.costo_por_viaje_adicional
             rutas.append(Ruta(
-                vehiculo_id=veh.id, viaje=vj.numero + 1,
+                vehiculo_id=veh.id, viaje=vj.numero + 1, perfil_ruteo=veh.perfil_ruteo,
                 chofer_id=veh.chofer.id if veh.chofer else None,
-                deposito_salida=veh.deposito_inicio_id,
+                deposito_salida=veh.deposito_inicio_id, deposito_regreso=veh.deposito_fin_id,
                 salida=seg_a_hhmm(vr.salida), regreso=seg_a_hhmm(vr.regreso),
                 distancia_km=round(vr.dist_m / 1000, 2),
                 duracion_min=round(horas * 60, 1),

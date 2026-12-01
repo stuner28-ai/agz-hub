@@ -5,8 +5,10 @@ from .flota import Chofer, Compartimento, Deposito, PausaObligatoria, Vehiculo
 from .pedidos import LineaPedido, Pedido
 from .resultado import (
     CodigoRechazo,
+    DepositoResultado,
     EstadoTrabajo,
     EtapaRechazo,
+    InfoCartografia,
     Jornada,
     NodoDiagnostico,
     PausaProgramada,
@@ -20,10 +22,12 @@ from .resultado import (
     UsoCapacidad,
 )
 from .solicitud import (
+    AnteFallaCartografia,
     ConfiguracionMotor,
     EstrategiaInicial,
     Metaheuristica,
     ModoHuellaPiso,
+    ProveedorCartografico,
     SolicitudOptimizacion,
 )
 from .zonas_reglas import ReglaIncompatibilidad, Zona
@@ -34,5 +38,6 @@ __all__ = [
     "CodigoRechazo", "EstadoTrabajo", "EtapaRechazo", "Jornada", "PausaProgramada", "Trabajo", "NodoDiagnostico", "Parada", "PedidoRechazado",
     "ResultadoOptimizacion", "ResultadoPreprocesamiento", "Resumen", "Ruta", "UsoCapacidad",
     "ConfiguracionMotor", "EstrategiaInicial", "Metaheuristica", "ModoHuellaPiso", "SolicitudOptimizacion",
-    "ReglaIncompatibilidad", "Zona",
+    "ReglaIncompatibilidad", "Zona", "DepositoResultado", "InfoCartografia", "AnteFallaCartografia",
+    "ProveedorCartografico",
 ]

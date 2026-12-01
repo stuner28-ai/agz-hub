@@ -1,45 +1,42 @@
-"""Proveedores de matrices de distancia/tiempo.
+"""Proveedores de matrices de distancia/tiempo y de geometría de rutas.
 
-Fase 1: Haversine con factor de circuidad.  Fase 2: OSRM (misma interfaz `ProveedorMatriz`).
+Configuración del lado del servidor (las URLs nunca vienen en la solicitud, para evitar SSRF):
+    VRP_OSRM_URL            servidor OSRM por defecto (p.ej. http://osrm-auto:5000)
+    VRP_OSRM_URL_<PERFIL>   servidor para un perfil puntual (p.ej. VRP_OSRM_URL_CAMION=http://osrm-camion:5000)
+    VRP_OSRM_TIMEOUT_SEG, VRP_OSRM_MAX_TABLA (debe coincidir con --max-table-size del servidor)
 """
 from __future__ import annotations
 
-import math
-from dataclasses import dataclass
-from typing import Protocol, Sequence
+import os
+from typing import Optional
 
-from app.cdm import Ubicacion
+from .base import INALCANZABLE, ErrorCartografia, Matrices, ProveedorMatriz, linea_recta
+from .haversine import ProveedorHaversine
+from .osrm import ErrorOSRM, ProveedorOSRM
 
-
-@dataclass(frozen=True)
-class Matrices:
-    distancia_m: list[list[int]]
-    tiempo_seg: list[list[int]]
+_PREFIJO = "VRP_OSRM_URL_"
+_osrm_compartido: Optional[ProveedorOSRM] = None  # una instancia por proceso: comparte la caché entre solicitudes
 
 
-class ProveedorMatriz(Protocol):
-    def calcular(self, puntos: Sequence[Ubicacion]) -> Matrices: ...
+def osrm_desde_entorno() -> Optional[ProveedorOSRM]:
+    """ProveedorOSRM configurado por variables de entorno, o None si no hay ninguna URL."""
+    global _osrm_compartido
+    defecto = os.getenv("VRP_OSRM_URL")
+    perfiles = {k[len(_PREFIJO):].lower(): v for k, v in os.environ.items() if k.startswith(_PREFIJO) and v}
+    if not defecto and not perfiles:
+        return None
+    firma = (defecto, tuple(sorted(perfiles.items())))
+    if _osrm_compartido is None or getattr(_osrm_compartido, "_firma", None) != firma:
+        _osrm_compartido = ProveedorOSRM(
+            perfiles, defecto,
+            timeout_seg=float(os.getenv("VRP_OSRM_TIMEOUT_SEG", "30")),
+            max_tabla=int(os.getenv("VRP_OSRM_MAX_TABLA", "100")),
+        )
+        _osrm_compartido._firma = firma
+    return _osrm_compartido
 
 
-class ProveedorHaversine:
-    RADIO_TIERRA_M = 6_371_000.0
-
-    def __init__(self, velocidad_kmh: float, factor_circuidad: float):
-        self.velocidad_ms = velocidad_kmh / 3.6
-        self.circuidad = factor_circuidad
-
-    def _dist(self, a: Ubicacion, b: Ubicacion) -> float:
-        la1, lo1, la2, lo2 = map(math.radians, (a.lat, a.lon, b.lat, b.lon))
-        h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
-        return 2 * self.RADIO_TIERRA_M * math.asin(math.sqrt(h)) * self.circuidad
-
-    def calcular(self, puntos: Sequence[Ubicacion]) -> Matrices:
-        n = len(puntos)
-        dist = [[0] * n for _ in range(n)]
-        tiempo = [[0] * n for _ in range(n)]
-        for i in range(n):
-            for j in range(i + 1, n):
-                d = self._dist(puntos[i], puntos[j])
-                dist[i][j] = dist[j][i] = int(round(d))
-                tiempo[i][j] = tiempo[j][i] = int(math.ceil(d / self.velocidad_ms))
-        return Matrices(dist, tiempo)
+__all__ = [
+    "INALCANZABLE", "ErrorCartografia", "ErrorOSRM", "Matrices", "ProveedorMatriz", "ProveedorHaversine",
+    "ProveedorOSRM", "linea_recta", "osrm_desde_entorno",
+]
