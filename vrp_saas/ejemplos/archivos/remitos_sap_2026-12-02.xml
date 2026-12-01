@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Remitos>
+  <Remito numero="S-2001">
+    <Destinatario codigo="PUESTO_MERCADO_ABASTO">
+      <Geo lat="-34.604" lon="-58.411"/>
+    </Destinatario>
+    <Zona>Z_MERCADO_ABASTO</Zona><Ventana desde="05:30" hasta="09:00"/>
+    <Rubro>ALIMENTO</Rubro><Temperatura>AMBIENTE</Temperatura>
+    <Habilitaciones>SENASA</Habilitaciones>
+    <Lineas>
+      <Linea tipo="CAJA_ESTANDAR"><Cantidad>50</Cantidad><Kg>500</Kg></Linea>
+    </Lineas>
+  </Remito>
+  <Remito numero="S-2002">
+    <Destinatario codigo="OFICINA_MICROCENTRO">
+      <Geo lat="-34.604" lon="-58.375"/>
+    </Destinatario>
+    <Zona>Z_MICROCENTRO</Zona><Ventana desde="14:00" hasta="18:00"/>
+    <Rubro>GENERAL</Rubro><Temperatura>AMBIENTE</Temperatura>
+    <Lineas>
+      <Linea tipo="CAJA_ESTANDAR"><Cantidad>15</Cantidad><Kg>90</Kg></Linea>
+    </Lineas>
+  </Remito>
+  <Remito numero="S-2003">
+    <Destinatario codigo="KIOSCO_MICROCENTRO">
+      <Geo lat="-34.607" lon="-58.377"/>
+    </Destinatario>
+    <Zona>Z_MICROCENTRO</Zona><Ventana desde="07:00" hasta="12:00"/>
+    <Rubro>ALIMENTO</Rubro><Temperatura>AMBIENTE</Temperatura>
+    <Lineas>
+      <Linea tipo="CAJA_ESTANDAR"><Cantidad>30</Cantidad><Kg>210</Kg></Linea>
+    </Lineas>
+  </Remito>
+  <Remito numero="S-2004">
+    <Destinatario codigo="SUPER_VICENTE_LOPEZ">
+      <Direccion><Calle>Av. del Libertador</Calle><Altura>1500</Altura><Localidad>Vicente López</Localidad></Direccion>
+    </Destinatario>
+    <Zona>Z_GBA</Zona><Ventana desde="10:00" hasta="14:00"/>
+    <Rubro>ALIMENTO</Rubro><Temperatura>AMBIENTE</Temperatura>
+    <Lineas>
+      <Linea tipo="ROLL_CONTAINER"><Cantidad>5</Cantidad><Kg>1500</Kg></Linea>
+    </Lineas>
+  </Remito>
+  <Remito numero="S-2005">
+    <Destinatario codigo="CORRALON_SAN_ISIDRO">
+      <Direccion><Calle>Av. Centenario</Calle><Altura>800</Altura><Localidad>San Isidro</Localidad></Direccion>
+    </Destinatario>
+    <Zona>Z_GBA</Zona><Ventana desde="09:00" hasta="17:00"/>
+    <Rubro>GENERAL</Rubro><Temperatura>AMBIENTE</Temperatura>
+    <Lineas>
+      <Linea tipo="PALLET_ARLOG"><Cantidad>3</Cantidad><Kg>2100</Kg></Linea>
+    </Lineas>
+  </Remito>
+  <Remito numero="S-2006">
+    <Destinatario codigo="PINTURERIA_QUILMES">
+      <Geo lat="-34.724" lon="-58.254"/>
+    </Destinatario>
+    <Zona>Z_GBA</Zona><Ventana desde="09:00" hasta="15:00"/>
+    <Rubro>QUIMICO_PELIGROSO</Rubro><Temperatura>AMBIENTE</Temperatura>
+    <Habilitaciones>CARGA_PELIGROSA_CLASE_3</Habilitaciones>
+    <Lineas>
+      <Linea tipo="PALLET_ARLOG"><Cantidad>3</Cantidad><Kg>1800</Kg></Linea>
+    </Lineas>
+  </Remito>
+</Remitos>

@@ -32,3 +32,6 @@ build/
 *.stl
 *.pdf
 *.zip
+
+# vrp_saas: datos locales (cachés SQLite, bandeja)
+vrp_saas/datos/

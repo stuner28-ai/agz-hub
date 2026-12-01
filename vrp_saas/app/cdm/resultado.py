@@ -76,6 +76,7 @@ class Parada(BaseModel):
     peso_kg: float
     volumen_m3: float
     piso_m2: float
+    remitos_origen: list[str] = Field(default_factory=list)
 
 
 class UsoCapacidad(BaseModel):

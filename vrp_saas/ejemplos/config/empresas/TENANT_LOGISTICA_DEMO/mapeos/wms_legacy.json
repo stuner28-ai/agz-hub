@@ -1,0 +1,173 @@
+{
+  "id": "wms_legacy",
+  "empresa_id": "TENANT_LOGISTICA_DEMO",
+  "descripcion": "WMS legacy, archivo de ancho fijo (layout de ejemplo), una fila por línea de remito",
+  "formato": "ancho_fijo",
+  "lector": {
+    "encoding": "latin-1",
+    "lineas_a_omitir": 1,
+    "columnas": [
+      {
+        "nombre": "NRO_REMITO",
+        "inicio": 1,
+        "largo": 12
+      },
+      {
+        "nombre": "COD_CLIENTE",
+        "inicio": 13,
+        "largo": 26
+      },
+      {
+        "nombre": "LAT",
+        "inicio": 39,
+        "largo": 11
+      },
+      {
+        "nombre": "LON",
+        "inicio": 50,
+        "largo": 11
+      },
+      {
+        "nombre": "ZONA",
+        "inicio": 61,
+        "largo": 6
+      },
+      {
+        "nombre": "HDESDE",
+        "inicio": 67,
+        "largo": 4
+      },
+      {
+        "nombre": "HHASTA",
+        "inicio": 71,
+        "largo": 4
+      },
+      {
+        "nombre": "RUBRO",
+        "inicio": 75,
+        "largo": 3
+      },
+      {
+        "nombre": "TEMP",
+        "inicio": 78,
+        "largo": 3
+      },
+      {
+        "nombre": "TMAX",
+        "inicio": 81,
+        "largo": 3
+      },
+      {
+        "nombre": "HABIL",
+        "inicio": 84,
+        "largo": 40
+      },
+      {
+        "nombre": "BULTO",
+        "inicio": 124,
+        "largo": 4
+      },
+      {
+        "nombre": "CANT",
+        "inicio": 128,
+        "largo": 5
+      },
+      {
+        "nombre": "KILOS",
+        "inicio": 133,
+        "largo": 10
+      },
+      {
+        "nombre": "PRIO",
+        "inicio": 143,
+        "largo": 2
+      }
+    ]
+  },
+  "campos": {
+    "id": {
+      "columna": "NRO_REMITO"
+    },
+    "cliente_id": {
+      "columna": "COD_CLIENTE",
+      "requerido": true
+    },
+    "lat": {
+      "columna": "LAT",
+      "tipo": "decimal"
+    },
+    "lon": {
+      "columna": "LON",
+      "tipo": "decimal"
+    },
+    "zona_id": {
+      "columna": "ZONA",
+      "valores": {
+        "CABA": "Z_CABA",
+        "GBA": "Z_GBA",
+        "MCEN": "Z_MICROCENTRO",
+        "ABAS": "Z_MERCADO_ABASTO"
+      }
+    },
+    "ventana_inicio": {
+      "columna": "HDESDE",
+      "tipo": "hora"
+    },
+    "ventana_fin": {
+      "columna": "HHASTA",
+      "tipo": "hora"
+    },
+    "clase_carga": {
+      "columna": "RUBRO",
+      "defecto": "GEN",
+      "valores": {
+        "ALI": "ALIMENTO",
+        "FAR": "FARMA",
+        "QUI": "QUIMICO_PELIGROSO",
+        "GEN": "GENERAL"
+      }
+    },
+    "rango_termico": {
+      "columna": "TEMP",
+      "defecto": "AMB",
+      "valores": {
+        "AMB": "AMBIENTE",
+        "REF": "REFRIGERADO_2_8"
+      }
+    },
+    "tiempo_max_en_transito_min": {
+      "columna": "TMAX",
+      "tipo": "entero"
+    },
+    "tags_requeridos": {
+      "columna": "HABIL",
+      "tipo": "lista",
+      "separador_lista": "|"
+    },
+    "prioridad": {
+      "columna": "PRIO",
+      "tipo": "entero",
+      "defecto": 1
+    }
+  },
+  "lineas": {
+    "tipo_contenedor_id": {
+      "columna": "BULTO",
+      "valores": {
+        "PAL": "PALLET_ARLOG",
+        "ROL": "ROLL_CONTAINER",
+        "CJA": "CAJA_ESTANDAR"
+      }
+    },
+    "cantidad": {
+      "columna": "CANT",
+      "tipo": "entero"
+    },
+    "peso_neto_kg": {
+      "columna": "KILOS",
+      "tipo": "decimal",
+      "separador_decimal": ","
+    }
+  },
+  "politica_duplicados": "REEMPLAZAR"
+}

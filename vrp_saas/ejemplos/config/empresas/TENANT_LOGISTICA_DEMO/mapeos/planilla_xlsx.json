@@ -1,0 +1,59 @@
+{
+  "id": "planilla_xlsx",
+  "empresa_id": "TENANT_LOGISTICA_DEMO",
+  "descripcion": "Planilla Excel cargada a mano por el área comercial",
+  "formato": "xlsx",
+  "lector": {
+    "hoja": "Pedidos",
+    "fila_encabezado": 2
+  },
+  "campos": {
+    "id": {
+      "plantilla": "X-{Remito}"
+    },
+    "cliente_id": {
+      "columna": "Cliente",
+      "requerido": true
+    },
+    "lat": {
+      "columna": "Latitud",
+      "tipo": "decimal"
+    },
+    "lon": {
+      "columna": "Longitud",
+      "tipo": "decimal"
+    },
+    "zona_id": {
+      "columna": "Zona"
+    },
+    "ventana_inicio": {
+      "columna": "Desde",
+      "tipo": "hora"
+    },
+    "ventana_fin": {
+      "columna": "Hasta",
+      "tipo": "hora"
+    },
+    "clase_carga": {
+      "constante": "ALIMENTO"
+    }
+  },
+  "lineas": {
+    "tipo_contenedor_id": {
+      "columna": "Tipo",
+      "valores": {
+        "PAL": "PALLET_ARLOG",
+        "ROL": "ROLL_CONTAINER",
+        "CJA": "CAJA_ESTANDAR"
+      }
+    },
+    "cantidad": {
+      "columna": "Cantidad",
+      "tipo": "entero"
+    },
+    "peso_neto_kg": {
+      "columna": "Kg",
+      "tipo": "decimal"
+    }
+  }
+}

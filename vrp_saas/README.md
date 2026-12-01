@@ -1,10 +1,13 @@
 # Motor de ruteo y consolidación de cargas
 
+> Hoja de ruta y próximas fases (incluido el **aprendizaje de las mejores entregas**): ver [ROADMAP.md](ROADMAP.md).
+
 CVRP + VRPTW con flota heterogénea, multi-viaje y pausas del chofer, usando **Google OR-Tools** sobre un **Modelo Canónico de Datos (CDM)** multi-tenant.
 
 - La red vial puede venir de **OSRM** (por calle, con un perfil por tipo de vehículo) o de **Haversine** como respaldo.
 - Cada plan se puede ver en un **mapa** (Leaflet) o exportar como **GeoJSON**.
 - Se expone con **FastAPI**, de forma síncrona y asíncrona.
+- Los pedidos pueden llegar por **archivos** (CSV, Excel, ancho fijo, XML), **API/webhooks** o una **bandeja SFTP**. Un mapeo JSON por empresa los convierte al modelo canónico.
 
 ## Estructura
 
@@ -27,10 +30,21 @@ vrp_saas/
 │   │   ├── geojson.py               #   Resultado → FeatureCollection (depósitos, viajes, paradas, rechazados)
 │   │   └── html.py                  #   Mapa Leaflet autocontenido (seguro ante inyección de scripts)
 │   ├── solver/                      # RoutingModel (tránsitos por vehículo) + motor + diagnóstico de descartes
-│   └── trabajos/                    # Pool de procesos, cola cancelable, webhook firmado, repositorio con TTL
+│   ├── trabajos/                    # Pool de procesos, cola cancelable, webhook firmado, repositorio con TTL
+│   └── ingesta/                     # Fase 3
+│       ├── modelos.py               #   MapeoEmpresa (JSON por fuente), ResultadoIngesta, motivos de cuarentena
+│       ├── lectores.py              #   Adaptadores CSV / XLSX / ancho fijo / XML (defusedxml) / JSON → registro plano
+│       ├── transformador.py         #   Aplica el mapeo: tipos, tablas de valores, plantillas; agrupa filas por remito
+│       ├── geocodificacion.py       #   Nominatim-compatible + caché SQLite (negativa y correcciones por empresa)
+│       ├── registro.py              #   Idempotencia por clave externa + remitos aceptados por día
+│       ├── consolidacion.py         #   Varios remitos → un nodo del solver
+│       ├── pipeline.py              #   Orquestación del lote (nunca frena por una fila)
+│       ├── configuracion.py         #   operacion.json + mapeos por empresa en disco
+│       └── bandeja.py               #   Carpeta de entrada para SFTP (entrada → procesados | errores)
+├── ejemplos/                        # Configuración demo + archivos en 4 formatos (generar_ejemplos.py)
 ├── infra/osrm/                      # docker-compose (un OSRM por perfil) + preparar.sh (extracto OSM → grafos MLD)
-├── tests/                           # 66 tests, incluido un OSRM simulado (tests/osrm_simulado.py)
-└── scripts/run_stress_test.py       # Reporte legible; --mapa plan.html --geojson plan.geojson
+├── tests/                           # 106 tests, con OSRM y Nominatim simulados
+└── scripts/                         # run_stress_test.py · demo_ingesta.py · procesar_bandeja.py
 ```
 
 ## Uso
@@ -77,6 +91,42 @@ Las URLs de OSRM y de los tiles **solo se configuran en el servidor**. La solici
 
 Los endpoints de trabajos exigen el header `X-Empresa-Id`. El mapa también acepta `?empresa_id=`, porque un link abierto en el navegador no puede enviar headers; en la Fase 4 eso se reemplaza por un token firmado.
 
+## Ingesta multi-fuente (Fase 3)
+
+```bash
+python scripts/demo_ingesta.py --mapa plan.html     # 4 archivos de ejemplo → cuarentena, consolidación, plan, mapa
+```
+
+```
+archivo / API ─▶ lector (adaptador) ─▶ registro plano ─▶ mapeo JSON ─▶ remito canónico ─▶ idempotencia
+                                                                                              │
+          solver ◀── consolidación ◀── remitos del día ◀── registro ◀── validación CDM ◀── geocodificación
+```
+
+| Requisito | Implementación |
+|---|---|
+| Adaptadores | `lectores.py` convierte cualquier formato en filas planas. El resto del pipeline no sabe de dónde vino el dato. XML y JSON anidados se despliegan en una fila por línea, con la cabecera repetida. |
+| Canales | `POST /ingesta/archivo` (multipart), `POST /ingesta/registros` (API y webhooks) y la bandeja SFTP: `entrada/{empresa}/{mapeo}/…` pasa a `procesados/` o a `errores/` con el resultado al lado. Solo se toman archivos estables, sin `.part` ni `.tmp`. |
+| Mapeo dinámico | Un JSON por fuente y empresa: columna, plantilla o constante; tipos (entero, decimal con coma, hora en `0730`, `7:30` o celda de Excel, lista, booleano); tablas de traducción estrictas; valores por defecto. Agregar una fuente es escribir un JSON, sin código. |
+| Cuarentena | Cada problema queda con fila, clave, motivo y registro crudo. Un remito con una fila mala va entero a cuarentena, porque rutear un remito incompleto es peor que no rutearlo. **El resto del lote sigue.** Corregido y reenviado, entra. |
+| Idempotencia | Clave = (empresa, fecha de operación, clave externa) + huella del contenido. Un reenvío idéntico se omite. Una versión distinta sigue la política del mapeo: `IGNORAR`, `REEMPLAZAR` o `CUARENTENA`. |
+| Geocodificación | Orden: corrección manual de la empresa, caché global, proveedor. Caché negativa de 7 días. Límite de 1 consulta por segundo (política de Nominatim) y User-Agent genérico. Si el proveedor cae, no se insiste fila por fila. |
+| Consolidación | Mismo cliente, punto, ventana, rango térmico, clase de carga y zona forman **un nodo**, con un solo tiempo fijo de arribo. Funciona dentro del lote y entre lotes del mismo día. Cada parada del plan conserva `remitos_origen`. |
+| Seguridad | XML con `defusedxml` (sin XXE ni bombas de entidades). IDs validados contra path traversal. Límite de tamaño (`VRP_INGESTA_MAX_MB`). Los mapeos inline solo valen para la empresa del header. |
+
+Variables de entorno de la Fase 3:
+
+| Variable | Uso |
+|---|---|
+| `VRP_CONFIG_DIR` | Configuración por empresa. Por defecto `./config`. |
+| `VRP_DATOS_DIR` | Cachés y registro SQLite. Por defecto `./datos`. |
+| `VRP_GEOCODER_URL` | Geocodificador compatible con Nominatim. Si no está definida, los remitos sin coordenadas van a cuarentena. |
+| `VRP_GEOCODER_INTERVALO_SEG` | Intervalo mínimo entre consultas al geocodificador. Por defecto 1. |
+| `VRP_BANDEJA_DIR`, `VRP_BANDEJA_INTERVALO_SEG` | Activan la bandeja SFTP dentro de la API. También existe `scripts/procesar_bandeja.py`. |
+| `VRP_INGESTA_MAX_MB` | Tamaño máximo de archivo. Por defecto 20. |
+
+Para optimizar el día sin armar el JSON a mano: `POST /api/v1/ingesta/optimizar?fecha=` toma todos los remitos aceptados de esa fecha, los consolida y les suma la `operacion.json` de la empresa (flota, catálogo, zonas y reglas). Devuelve un trabajo asíncrono (202).
+
 ## Cartografía (Fase 2)
 
 | Tema | Implementación |
@@ -116,6 +166,7 @@ Los endpoints de trabajos exigen el header `X-Empresa-Id`. El mapa también acep
 
 | Etapa | Códigos |
 |---|---|
+| Ingesta (cuarentena) | `FORMATO_ARCHIVO_INVALIDO`, `CAMPO_REQUERIDO_FALTANTE`, `VALOR_INVALIDO`, `VALOR_NO_MAPEADO`, `ATRIBUTOS_INCONSISTENTES`, `VALIDACION_CDM`, `SIN_COORDENADAS`, `GEOCODIFICACION_FALLIDA`, `CONFLICTO_VERSION` |
 | Validación | `PEDIDO_DUPLICADO`, `CONTENEDOR_DESCONOCIDO`, `ZONA_DESCONOCIDA`, `UBICACION_FUERA_DE_RED` |
 | Pre-procesamiento | `CONFLICTO_VENTANA_ZONA`, `SIN_VEHICULO_HABILITADO_TAGS`, `RESTRICCION_FISICA_ZONA`, `SIN_VEHICULO_CON_RAMPA`, `SIN_COMPARTIMENTO_TERMICO`, `EXCEDE_ALTURA_INTERNA`, `EXCEDE_CAPACIDAD_VEHICULO`, `SIN_RUTA_VIAL`, `TIEMPO_TRANSITO_EXCEDIDO`, `VENTANA_INALCANZABLE`, `CARTOGRAFIA_NO_DISPONIBLE` |
 | Solver | `FLOTA_SATURADA`, `BLOQUEO_VENTANA_HORARIA`, `BLOQUEO_TIEMPO_TRANSITO`, `BLOQUEO_INCOMPATIBILIDAD`, `BLOQUEO_JORNADA`, `CONFLICTO_COMBINATORIO`, `SOLVER_SIN_SOLUCION` |
@@ -124,4 +175,6 @@ Los endpoints de trabajos exigen el header `X-Empresa-Id`. El mapa también acep
 
 - El cliente OSRM está probado contra `tests/osrm_simulado.py`, que reproduce la API v1: formato de coordenadas, `sources`/`destinations`, `TooBig`, `null`, distancia de encastre, `/route` GeoJSON y fallos 503. Esto **no reemplaza** una prueba contra un OSRM real con datos de OpenStreetMap, que queda pendiente porque el entorno de desarrollo no tenía acceso a internet.
 - `infra/osrm/` no se ejecutó en ese entorno (sin acceso a los registros de imágenes ni a Geofabrik).
+- El geocodificador está probado contra un Nominatim simulado (`tests/nominatim_simulado.py`), sin consultas reales.
+- El layout de ancho fijo de `ejemplos/` es **de ejemplo**: no reproduce el formato real de InfoLog. Para conectar un sistema real hay que declarar su layout en un mapeo.
 - OR-Tools 9.15: `SetAllowedVehiclesForIndex` tiene una alternativa por incompatibilidad del binding Python, y la cascada de estrategias cubre el `ROUTING_FAIL` de las inserciones en paralelo con multi-viaje.

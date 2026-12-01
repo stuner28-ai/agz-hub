@@ -1,0 +1,68 @@
+{
+  "id": "sap_xml",
+  "empresa_id": "TENANT_LOGISTICA_DEMO",
+  "descripcion": "Exportación XML de remitos con líneas anidadas",
+  "formato": "xml",
+  "lector": {
+    "registro": ".//Remito",
+    "lineas": "Lineas/Linea"
+  },
+  "campos": {
+    "id": {
+      "columna": "@numero"
+    },
+    "cliente_id": {
+      "columna": "Destinatario/@codigo",
+      "requerido": true
+    },
+    "lat": {
+      "columna": "Destinatario/Geo/@lat",
+      "tipo": "decimal"
+    },
+    "lon": {
+      "columna": "Destinatario/Geo/@lon",
+      "tipo": "decimal"
+    },
+    "direccion": {
+      "plantilla": "{Destinatario/Direccion/Calle} {Destinatario/Direccion/Altura}, {Destinatario/Direccion/Localidad}, Buenos Aires, Argentina"
+    },
+    "zona_id": {
+      "columna": "Zona"
+    },
+    "ventana_inicio": {
+      "columna": "Ventana/@desde",
+      "tipo": "hora"
+    },
+    "ventana_fin": {
+      "columna": "Ventana/@hasta",
+      "tipo": "hora"
+    },
+    "clase_carga": {
+      "columna": "Rubro",
+      "defecto": "GENERAL"
+    },
+    "rango_termico": {
+      "columna": "Temperatura",
+      "defecto": "AMBIENTE"
+    },
+    "tags_requeridos": {
+      "columna": "Habilitaciones",
+      "tipo": "lista",
+      "separador_lista": "|"
+    }
+  },
+  "lineas": {
+    "tipo_contenedor_id": {
+      "columna": "linea/@tipo"
+    },
+    "cantidad": {
+      "columna": "linea/Cantidad",
+      "tipo": "entero"
+    },
+    "peso_neto_kg": {
+      "columna": "linea/Kg",
+      "tipo": "decimal"
+    }
+  },
+  "politica_duplicados": "CUARENTENA"
+}

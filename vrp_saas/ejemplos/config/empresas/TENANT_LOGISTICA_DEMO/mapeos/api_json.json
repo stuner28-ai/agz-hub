@@ -1,0 +1,71 @@
+{
+  "id": "api_json",
+  "empresa_id": "TENANT_LOGISTICA_DEMO",
+  "descripcion": "Webhook / API REST: un objeto por remito con destino y líneas anidadas",
+  "formato": "json",
+  "lector": {
+    "registro": "remitos",
+    "lineas": "items"
+  },
+  "campos": {
+    "id": {
+      "columna": "numero"
+    },
+    "cliente_id": {
+      "columna": "cliente",
+      "requerido": true
+    },
+    "lat": {
+      "columna": "destino/lat",
+      "tipo": "decimal"
+    },
+    "lon": {
+      "columna": "destino/lon",
+      "tipo": "decimal"
+    },
+    "direccion": {
+      "columna": "destino/direccion"
+    },
+    "zona_id": {
+      "columna": "zona"
+    },
+    "ventana_inicio": {
+      "columna": "ventana/desde",
+      "tipo": "hora"
+    },
+    "ventana_fin": {
+      "columna": "ventana/hasta",
+      "tipo": "hora"
+    },
+    "clase_carga": {
+      "columna": "clase",
+      "defecto": "GENERAL"
+    },
+    "rango_termico": {
+      "columna": "temperatura",
+      "defecto": "AMBIENTE"
+    },
+    "tags_requeridos": {
+      "columna": "habilitaciones",
+      "tipo": "lista"
+    },
+    "prioridad": {
+      "columna": "prioridad",
+      "tipo": "entero",
+      "defecto": 1
+    }
+  },
+  "lineas": {
+    "tipo_contenedor_id": {
+      "columna": "linea/contenedor"
+    },
+    "cantidad": {
+      "columna": "linea/cantidad",
+      "tipo": "entero"
+    },
+    "peso_neto_kg": {
+      "columna": "linea/kg",
+      "tipo": "decimal"
+    }
+  }
+}

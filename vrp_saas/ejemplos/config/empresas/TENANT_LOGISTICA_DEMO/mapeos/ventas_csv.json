@@ -1,0 +1,81 @@
+{
+  "id": "ventas_csv",
+  "empresa_id": "TENANT_LOGISTICA_DEMO",
+  "descripcion": "Planilla de ventas exportada a CSV (latin-1, ';' y coma decimal)",
+  "formato": "csv",
+  "lector": {
+    "encoding": "latin-1",
+    "delimitador": ";"
+  },
+  "campos": {
+    "id": {
+      "columna": "Remito"
+    },
+    "cliente_id": {
+      "columna": "Cliente",
+      "requerido": true,
+      "mayusculas": true
+    },
+    "lat": {
+      "columna": "Latitud",
+      "tipo": "decimal",
+      "separador_decimal": ","
+    },
+    "lon": {
+      "columna": "Longitud",
+      "tipo": "decimal",
+      "separador_decimal": ","
+    },
+    "zona_id": {
+      "columna": "Zona"
+    },
+    "ventana_inicio": {
+      "columna": "Desde",
+      "tipo": "hora"
+    },
+    "ventana_fin": {
+      "columna": "Hasta",
+      "tipo": "hora"
+    },
+    "clase_carga": {
+      "columna": "Rubro",
+      "valores": {
+        "Alimentos": "ALIMENTO",
+        "Farmacia": "FARMA",
+        "Valores": "VALORES",
+        "Químicos": "QUIMICO_PELIGROSO"
+      }
+    },
+    "rango_termico": {
+      "columna": "Frío",
+      "valores": {
+        "Sí": "REFRIGERADO_2_8",
+        "No": "AMBIENTE"
+      }
+    },
+    "tags_requeridos": {
+      "columna": "Habilitaciones",
+      "tipo": "lista",
+      "separador_lista": "+"
+    }
+  },
+  "lineas": {
+    "tipo_contenedor_id": {
+      "columna": "Bulto",
+      "valores": {
+        "Pallet": "PALLET_ARLOG",
+        "Roll": "ROLL_CONTAINER",
+        "Caja": "CAJA_ESTANDAR"
+      }
+    },
+    "cantidad": {
+      "columna": "Cantidad",
+      "tipo": "entero"
+    },
+    "peso_neto_kg": {
+      "columna": "Kg",
+      "tipo": "decimal",
+      "separador_decimal": ","
+    }
+  }
+}

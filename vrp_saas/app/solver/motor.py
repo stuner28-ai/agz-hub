@@ -242,6 +242,7 @@ class MotorRuteo:
                     tiempo_max_en_transito_min=p.tiempo_max_en_transito_min,
                     clase_carga=p.clase_carga, rango_termico=p.rango_termico,
                     peso_kg=round(c.peso_kg, 2), volumen_m3=round(c.volumen_m3, 3), piso_m2=round(piso, 3),
+                    remitos_origen=p.remitos_origen,
                 ))
             for rango, u in uso_rango.items():
                 vol_cap, piso_cap = cap.por_rango.get(rango, (0, 0))

@@ -29,3 +29,6 @@ class Pedido(ModeloCDM):
     rango_termico: str = "AMBIENTE"
     tiempo_max_en_transito_min: Optional[int] = Field(None, gt=0)
     prioridad: int = Field(1, ge=1, le=10)
+    remitos_origen: list[str] = Field(
+        default_factory=list, description="Remitos consolidados en este nodo (vacío = el pedido es un remito)"
+    )

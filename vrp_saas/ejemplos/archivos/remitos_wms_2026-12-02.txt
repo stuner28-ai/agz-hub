@@ -1,0 +1,13 @@
+# EXPORTACION WMS - REMITOS PARA DISTRIBUCION - LAYOUT DE EJEMPLO
+R-1001      SUPER_PALERMO             -34.580000 -58.425000 CABA  07001100ALIAMB                                           ROL 6    1800,00   1 
+R-1002      SUPER_PALERMO             -34.580000 -58.425000 CABA  07001100ALIAMB                                           CJA 20   160,00    1 
+R-1003      SUPER_BELGRANO            -34.562000 -58.456000 CABA  08001200ALIAMB                                           ROL 8    2400,00   1 
+R-1004      ALMACEN_CABALLITO         -34.618000 -58.440000 CABA  09001300ALIAMB                                           CJA 60   480,00    1 
+R-1005      FERRETERIA_AVELLANEDA     -34.662000 -58.365000 GBA   08001600GENAMB                                           PAL 4    1600,00   1 
+R-1006      DISTRIBUIDORA_LANUS       -34.706000 -58.392000 GBA   07001500ALIAMB                                           PAL 6    3000,00   1 
+R-1006      DISTRIBUIDORA_LANUS       -34.706000 -58.392000 GBA   07001500ALIAMB                                           PAL 4    2000,00   1 
+R-1007      HOSPITAL_ITALIANO_FARMACIA-34.606500 -58.425500 CABA  07001000FARREF45 ANMAT_GDP                               CJA 40   200,00    10
+R-1008      QUIMICA_DOCK_SUD          -34.645000 -58.340000 GBA   08001400QUIAMB   CARGA_PELIGROSA_CLASE_3                 PAL 6    3600,00   5 
+R-1090      CLIENTE_ERROR             -34.600000 -58.400000 CABA  08001200ALIAMB                                           XYZ 3    30,00     1 
+R-1091      CLIENTE_ERROR             -34.600000 -58.400000 CABA  08001200ALIAMB                                           CJA 3    30,00     1 
+R-1091      CLIENTE_ERROR             -34.600000 -58.400000 CABA  09001200ALIAMB                                           CJA 2    20,00     1 
