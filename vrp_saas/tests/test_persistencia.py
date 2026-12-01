@@ -187,12 +187,13 @@ def test_cola_ciclo_de_vida(db):
 def test_dos_instancias_comparten_la_cola_y_retoman_caidas(db):
     cola = ColaTrabajosDB(db)
     sol = SolicitudOptimizacion.model_validate(solicitud_minima(empresa_id="A", pedidos=[pedido("P1")]))
+    # Un trabajo "huérfano": lo reclamó una instancia que murió (nunca renueva ni completa). Se crea ANTES de
+    # arrancar las instancias vivas para que ninguna lo reclame primero.
+    cola.encolar(_trabajo("A", 99), sol.model_dump_json())
+    assert cola.reclamar("api-muerta", 0.5)[0] == "A099"
     g1 = GestorTrabajos(workers=1, cola=cola, lease_seg=1.0, sondeo_seg=0.1, instancia="api-1")
     g2 = GestorTrabajos(workers=1, cola=cola, lease_seg=1.0, sondeo_seg=0.1, instancia="api-2")
     try:
-        # Un trabajo "huérfano": lo reclamó una instancia que murió (nunca renueva ni completa).
-        cola.encolar(_trabajo("A", 99), sol.model_dump_json())
-        assert cola.reclamar("api-muerta", 0.5)[0] == "A099"
         ids = [g1.enviar(sol, None, "u/{trabajo_id}").trabajo_id for _ in range(4)]
         fin = time.time() + 90
         while time.time() < fin:
