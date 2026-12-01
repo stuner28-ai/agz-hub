@@ -1,0 +1,46 @@
+# Despliegue de referencia:  VRP_SECRETO_ENLACES=... VRP_DB_CLAVE_APP=... docker compose up -d
+# Luego crear la primera empresa:  docker compose run --rm api python scripts/admin.py crear-empresa ACME "ACME SA"
+# OSRM (opcional): ver infra/osrm y agregar VRP_OSRM_URL al servicio api.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: vrp
+      POSTGRES_USER: vrp_duenio
+      POSTGRES_PASSWORD: ${VRP_DB_CLAVE_DUENIO:?definir VRP_DB_CLAVE_DUENIO}
+      VRP_DB_CLAVE_APP: ${VRP_DB_CLAVE_APP:?definir VRP_DB_CLAVE_APP}   # la usa crear_rol.sh
+    command: ["postgres", "-c", "max_connections=200"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/crear_rol.sh:/docker-entrypoint-initdb.d/10_crear_rol.sh:ro
+      - ./infra/postgres/init.sql:/srv/init.sql.plantilla:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vrp_duenio -d vrp"]
+      interval: 5s
+      retries: 20
+
+  migrar:
+    build: .
+    command: ["alembic", "-x", "rol_app=vrp_app", "upgrade", "head"]
+    environment:
+      VRP_DB_URL: postgresql+psycopg://vrp_duenio:${VRP_DB_CLAVE_DUENIO}@db/vrp
+    depends_on:
+      db: {condition: service_healthy}
+
+  api:
+    build: .
+    environment:
+      VRP_DB_URL: postgresql+psycopg://vrp_app:${VRP_DB_CLAVE_APP:?definir VRP_DB_CLAVE_APP}@db/vrp
+      VRP_SECRETO_ENLACES: ${VRP_SECRETO_ENLACES:?definir VRP_SECRETO_ENLACES}
+      VRP_WORKERS: "2"
+      # VRP_OSRM_URL: http://osrm-auto:5000
+      # VRP_GEOCODER_URL: https://nominatim.tu-empresa.internal
+    ports: ["8000:8000"]
+    depends_on:
+      migrar: {condition: service_completed_successfully}
+    deploy:
+      replicas: 1   # escalable: varias réplicas comparten la cola de trabajos en PostgreSQL
+    restart: unless-stopped
+
+volumes:
+  pgdata:

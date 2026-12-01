@@ -8,6 +8,7 @@ CVRP + VRPTW con flota heterogénea, multi-viaje y pausas del chofer, usando **G
 - Cada plan se puede ver en un **mapa** (Leaflet) o exportar como **GeoJSON**.
 - Se expone con **FastAPI**, de forma síncrona y asíncrona.
 - Los pedidos pueden llegar por **archivos** (CSV, Excel, ancho fijo, XML), **API/webhooks** o una **bandeja SFTP**. Un mapeo JSON por empresa los convierte al modelo canónico.
+- En producción todo se guarda en **PostgreSQL** con aislamiento por empresa (Row-Level Security), **API keys con roles** y una **cola de trabajos distribuida** entre varias instancias.
 
 ## Estructura
 
@@ -30,7 +31,7 @@ vrp_saas/
 │   │   ├── geojson.py               #   Resultado → FeatureCollection (depósitos, viajes, paradas, rechazados)
 │   │   └── html.py                  #   Mapa Leaflet autocontenido (seguro ante inyección de scripts)
 │   ├── solver/                      # RoutingModel (tránsitos por vehículo) + motor + diagnóstico de descartes
-│   ├── trabajos/                    # Pool de procesos, cola cancelable, webhook firmado, repositorio con TTL
+│   ├── trabajos/                    # Gestor (pool de procesos + latido) sobre ColaTrabajos (memoria | PostgreSQL)
 │   └── ingesta/                     # Fase 3
 │       ├── modelos.py               #   MapeoEmpresa (JSON por fuente), ResultadoIngesta, motivos de cuarentena
 │       ├── lectores.py              #   Adaptadores CSV / XLSX / ancho fijo / XML (defusedxml) / JSON → registro plano
@@ -43,8 +44,14 @@ vrp_saas/
 │       └── bandeja.py               #   Carpeta de entrada para SFTP (entrada → procesados | errores)
 ├── ejemplos/                        # Configuración demo + archivos en 4 formatos (generar_ejemplos.py)
 ├── infra/osrm/                      # docker-compose (un OSRM por perfil) + preparar.sh (extracto OSM → grafos MLD)
-├── tests/                           # 106 tests, con OSRM y Nominatim simulados
-└── scripts/                         # run_stress_test.py · demo_ingesta.py · procesar_bandeja.py
+│   ├── persistencia/                # Fase 4: esquema (SQLAlchemy Core), BaseDatos (RLS por transacción), repositorios
+│   ├── seguridad.py                 #   API keys, roles, links firmados
+│   ├── infra.py                     #   Composición según entorno (local | base de datos) + límites del plan
+│   └── observabilidad.py            #   Métricas Prometheus
+├── migraciones/                     # Alembic (0001: esquema + Row-Level Security + permisos del rol de la app)
+├── Dockerfile · docker-compose.yml  # API + PostgreSQL + migración
+├── tests/                           # 125 tests: OSRM y Nominatim simulados; PostgreSQL real para la Fase 4
+└── scripts/                         # run_stress_test.py · demo_ingesta.py · procesar_bandeja.py · admin.py
 ```
 
 ## Uso
@@ -90,6 +97,45 @@ Las URLs de OSRM y de los tiles **solo se configuran en el servidor**. La solici
 | `DELETE` | `/api/v1/trabajos/{id}` | Cancela un trabajo `PENDIENTE`. |
 
 Los endpoints de trabajos exigen el header `X-Empresa-Id`. El mapa también acepta `?empresa_id=`, porque un link abierto en el navegador no puede enviar headers; en la Fase 4 eso se reemplaza por un token firmado.
+
+## Producción multi-tenant (Fase 4)
+
+```bash
+# Desarrollo local (sin base): igual que antes, autenticación por X-Empresa-Id
+uvicorn app.main:app
+
+# Producción
+export VRP_DB_URL=postgresql+psycopg://vrp_app:CLAVE@db/vrp VRP_SECRETO_ENLACES=...
+alembic -x url=postgresql+psycopg://DUEÑO:CLAVE@db/vrp upgrade head     # como dueño de las tablas
+python scripts/admin.py crear-empresa ACME "ACME SA"                     # imprime la API key admin (una sola vez)
+python scripts/admin.py importar-config ACME --desde ejemplos/config     # opcional: config en archivos → base
+uvicorn app.main:app                                                     # o:  docker compose up -d
+```
+
+| Tema | Implementación |
+|---|---|
+| Persistencia | Con `VRP_DB_URL` definida, la configuración, los remitos, los lotes de ingesta, la geocodificación, los trabajos y las entregas se guardan en PostgreSQL. Los repositorios implementan las mismas interfaces que el modo local. Las migraciones usan **Alembic**, y un test verifica que la base migrada coincide con el esquema del código. |
+| Aislamiento multi-tenant | Doble barrera: cada consulta filtra por empresa **y** PostgreSQL aplica **Row-Level Security** (`FORCE`), con la empresa fijada por transacción. Si un repositorio olvida el filtro, la base igual aísla, y sin empresa fijada no devuelve nada. La API se conecta con un rol sin superusuario ni `BYPASSRLS` (`infra/postgres/init.sql`). |
+| Autenticación | `Authorization: Bearer vrp_<prefijo>_<secreto>`. La empresa sale de la clave, no de un header elegible por el cliente. Solo se guarda el hash sha256 y la clave se muestra una vez. Hay revocación (inmediata en la instancia, hasta 60 s en las demás) y registro de último uso. Roles: `lectura` < `operador` < `admin`. Sin base de datos, el modo es `cabecera_dev`. |
+| Links del mapa | `POST /trabajos/{id}/enlace-mapa` devuelve una URL con token HMAC y vencimiento, para abrir o compartir el mapa sin credenciales. Reemplaza al `?empresa_id=`, que queda solo para desarrollo. |
+| Cola distribuida | Los trabajos viven en la base. Cada instancia reclama trabajos cuando tiene un worker libre, con `FOR UPDATE SKIP LOCKED` y un *advisory lock* que vuelve estricto el tope de **trabajos simultáneos por empresa**. Un latido renueva los *leases*. Si una instancia muere, otra retoma sus trabajos (hasta 2 intentos), y el resultado de una instancia que perdió el lease se descarta. |
+| Límites del plan | Por empresa: trabajos simultáneos, pedidos por solicitud y tiempo de cómputo. El endpoint síncrono tiene un tope (`VRP_SINCRONO_MAX_PEDIDOS`, por defecto 300) y por encima responde 413 indicando usar `/trabajos`. Una empresa inactiva no autentica. |
+| Configuración versionada | `GET/PUT /api/v1/config/operacion` y `/config/mapeos/{id}` (rol admin). Cada cambio crea una versión nueva y se valida antes de guardar. |
+| Entregas reales (**base de la Fase 5**) | `POST /api/v1/entregas` registra lo que pasó en cada parada. Con `trabajo_id` se calcula el desvío contra el plan, si se cumplió la ventana y la descarga real contra la planificada, en la zona horaria de la empresa. `GET /entregas/resumen` muestra el cumplimiento, los desvíos y los **clientes con más exceso de descarga**. |
+| Operación | `/health` (liveness), `/health/listo` (readiness con ping a la base), `/metrics` (Prometheus: trabajos por estado, duración, recuperados, ingesta, rechazos por código) y `X-Request-ID` con log de acceso. Dockerfile con usuario no root y docker-compose de referencia (`db` + `migrar` + `api`). |
+
+Variables de entorno de la Fase 4:
+
+| Variable | Uso |
+|---|---|
+| `VRP_DB_URL` | Base de datos. Si no está definida, se usa el modo local. |
+| `VRP_AUTH` | `api_key` (por defecto con base) o `cabecera_dev`. |
+| `VRP_SECRETO_ENLACES` | Firma de los links del mapa. Tiene que ser el mismo en todas las instancias. |
+| `VRP_DB_POOL` | Tamaño del pool de conexiones. |
+| `VRP_COLA_SONDEO_SEG` | Intervalo de sondeo de la cola. |
+| `VRP_SINCRONO_MAX_PEDIDOS` | Tope de pedidos del endpoint síncrono. |
+
+Con varios procesos uvicorn (`--workers`), Prometheus necesita `PROMETHEUS_MULTIPROC_DIR`.
 
 ## Ingesta multi-fuente (Fase 3)
 
@@ -176,5 +222,6 @@ Para optimizar el día sin armar el JSON a mano: `POST /api/v1/ingesta/optimizar
 - El cliente OSRM está probado contra `tests/osrm_simulado.py`, que reproduce la API v1: formato de coordenadas, `sources`/`destinations`, `TooBig`, `null`, distancia de encastre, `/route` GeoJSON y fallos 503. Esto **no reemplaza** una prueba contra un OSRM real con datos de OpenStreetMap, que queda pendiente porque el entorno de desarrollo no tenía acceso a internet.
 - `infra/osrm/` no se ejecutó en ese entorno (sin acceso a los registros de imágenes ni a Geofabrik).
 - El geocodificador está probado contra un Nominatim simulado (`tests/nominatim_simulado.py`), sin consultas reales.
+- Los tests de la Fase 4 corren contra **PostgreSQL 16 real** (`VRP_TEST_PG_ADMIN_URL`; si no hay servidor, se saltean con aviso). El `Dockerfile` y el `docker-compose.yml` **no se construyeron** en ese entorno (sin acceso al registro de imágenes); el script de rol y la migración sí se probaron contra PostgreSQL.
 - El layout de ancho fijo de `ejemplos/` es **de ejemplo**: no reproduce el formato real de InfoLog. Para conectar un sistema real hay que declarar su layout en un mapeo.
 - OR-Tools 9.15: `SetAllowedVehiclesForIndex` tiene una alternativa por incompatibilidad del binding Python, y la cascada de estrategias cubre el `ROUTING_FAIL` de las inserciones en paralelo con multi-viaje.

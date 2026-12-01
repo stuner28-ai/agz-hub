@@ -15,6 +15,7 @@ from typing import Optional
 
 from pydantic import ValidationError
 
+from app import observabilidad as obs
 from app.cdm import Pedido
 
 from .consolidacion import consolidar
@@ -140,6 +141,11 @@ def procesar_lote(contenido: bytes | list | dict, mapeo: MapeoEmpresa, empresa_i
     reg.guardar(empresa_id, fecha, res.lote_id, aceptados)
     res.remitos_validos = len(aceptados)
     res.pedidos, res.consolidaciones = consolidar([p for _, _, p in aceptados], mapeo.consolidacion)
+    reg.registrar_lote(res)
+    obs.INGESTA.labels("aceptado").inc(len(aceptados) - len(res.reemplazados))
+    obs.INGESTA.labels("reemplazado").inc(len(res.reemplazados))
+    obs.INGESTA.labels("duplicado").inc(len(res.duplicados_omitidos))
+    obs.INGESTA.labels("cuarentena").inc(len(res.cuarentena))
     return res
 
 

@@ -1,0 +1,6 @@
+**/__pycache__
+datos/
+tests/
+ejemplos/archivos/
+infra/osrm/datos/
+*.sqlite

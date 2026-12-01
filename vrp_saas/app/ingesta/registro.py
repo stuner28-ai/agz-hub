@@ -59,6 +59,9 @@ class RegistroRemitos:
                 "INSERT OR REPLACE INTO remitos VALUES (?,?,?,?,?,?,?)",
                 [(empresa_id, fecha.isoformat(), c, h, p.model_dump_json(), lote_id, ahora) for c, h, p in items])
 
+    def registrar_lote(self, res) -> None:
+        """El resultado del lote se devuelve al cliente; en modo local no se archiva (en la base de datos, sí)."""
+
     def remitos_del_dia(self, empresa_id: str, fecha: date) -> list[Pedido]:
         with self._lock:
             filas = self._con.execute(

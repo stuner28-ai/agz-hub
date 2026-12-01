@@ -6,7 +6,7 @@
 | 1+ | ✅ | Trabajos asíncronos, multi-viaje, pausas de chofer, diagnóstico de descartes, posiciones enteras y alto interno |
 | 2 | ✅ | OSRM (matrices por calle, perfiles por vehículo), geometría, mapa Leaflet, GeoJSON |
 | 3 | ✅ | Ingesta multi-fuente (CSV, XLSX, ancho fijo, XML, API), mapeo dinámico por empresa, idempotencia, geocodificación con caché, cuarentena, consolidación pre-ruteo |
-| 4 | ⏳ | Persistencia multi-tenant (PostgreSQL), autenticación con tokens, optimizaciones de producción |
+| 4 | ✅ | PostgreSQL con RLS, API keys y roles, cola distribuida, límites por plan, métricas, Docker, **captura de entregas reales** |
 | **5** | 📌 **Pedido explícito del usuario** | **El ruteador aprende de las mejores entregas cómo conviene armar y entregar los viajes** |
 
 ---
@@ -62,6 +62,14 @@ El aprendizaje pondera los datos por ese puntaje: aprende de las mejores ejecuci
 
 ### Dependencias
 
-- **Fase 3:** canal de ingesta reutilizable para los resultados de entrega. ✅ Diseñado para eso.
-- **Fase 4:** historial persistente por empresa (PostgreSQL) y versionado de parámetros.
-- **Fase 2:** traza planificada (GeoJSON) para comparar contra el GPS real.
+- **Fase 3:** canal de ingesta reutilizable para los resultados de entrega. ✅
+- **Fase 4:** historial persistente por empresa (PostgreSQL) y versionado de configuración. ✅
+- **Fase 2:** traza planificada (GeoJSON) para comparar contra el GPS real. ✅
+
+### Lo que ya está listo (Fase 4)
+
+- **Captura:** `POST /api/v1/entregas` guarda cada parada ejecutada (resultado, horarios reales, secuencia, chofer, posición). Es idempotente por fecha y pedido.
+- **Comparación contra el plan:** si la entrega trae `trabajo_id`, se calcula el desvío de inicio, si se cumplió la ventana y la descarga real contra la planificada, en la zona horaria de la empresa.
+- **Primera señal de calibración:** `GET /api/v1/entregas/resumen` muestra el cumplimiento, los desvíos (media y p90) y los **clientes con más exceso de descarga**, que son los candidatos directos del nivel 1 (tiempos de servicio reales por cliente).
+
+**Siguiente paso:** conectar la app de choferes o el TMS a ese endpoint y acumular historial. Con unas semanas de datos se implementa el nivel 1 (calibración) y se lo mide en paralelo contra los parámetros declarados antes de activarlo.

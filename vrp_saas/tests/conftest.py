@@ -56,3 +56,55 @@ def pedido(pid: str, lat: float = -34.60, lon: float = -58.40, **kw) -> dict:
     }
     p.update(kw)
     return p
+
+
+# ------------------------------------------------------------------ PostgreSQL (Fase 4)
+import os  # noqa: E402
+import subprocess  # noqa: E402
+import uuid  # noqa: E402
+
+PG_ADMIN = os.getenv("VRP_TEST_PG_ADMIN_URL", "postgresql+psycopg://postgres@/postgres?host=/tmp&port=5433")
+
+
+def _pg_admin():
+    from sqlalchemy import create_engine
+    return create_engine(PG_ADMIN, isolation_level="AUTOCOMMIT")
+
+
+@pytest.fixture(scope="session")
+def pg_url():
+    """Base temporal migrada con Alembic; la app se conecta como `vrp_app` (sin superusuario: RLS aplica)."""
+    from sqlalchemy import text
+    try:
+        admin = _pg_admin()
+        with admin.connect() as c:
+            c.execute(text("SELECT 1"))
+    except Exception as e:
+        pytest.skip(f"PostgreSQL no disponible ({type(e).__name__}); definir VRP_TEST_PG_ADMIN_URL")
+    nombre = f"vrp_test_{uuid.uuid4().hex[:8]}"
+    with admin.connect() as c:
+        c.execute(text(f"CREATE DATABASE {nombre}"))
+        c.execute(text("DO $$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='vrp_app') THEN "
+                       "CREATE ROLE vrp_app LOGIN PASSWORD 'vrp_app' NOSUPERUSER; END IF; END$$"))
+    from sqlalchemy.engine import make_url
+    u = make_url(PG_ADMIN).set(database=nombre)
+    url_duenio = u.render_as_string(hide_password=False)
+    url_app = u.set(username="vrp_app", password="vrp_app").render_as_string(hide_password=False)
+    r = subprocess.run(["alembic", "-x", f"url={url_duenio}", "upgrade", "head"], cwd=RAIZ, capture_output=True,
+                       text=True)
+    assert r.returncode == 0, r.stderr
+    yield {"app": url_app, "duenio": url_duenio, "nombre": nombre}
+    with admin.connect() as c:
+        c.execute(text(f"DROP DATABASE IF EXISTS {nombre} WITH (FORCE)"))
+
+
+@pytest.fixture
+def pg_limpia(pg_url):
+    """Vacía todas las tablas antes de cada test (como dueño, que puede TRUNCATE)."""
+    from sqlalchemy import create_engine, text
+    e = create_engine(pg_url["duenio"])
+    with e.begin() as c:
+        c.execute(text("TRUNCATE empresas, api_keys, configuraciones, remitos, lotes_ingesta, geocache, "
+                       "geocorrecciones, trabajos, entregas RESTART IDENTITY CASCADE"))
+    e.dispose()
+    return pg_url
